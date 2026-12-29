@@ -19,7 +19,7 @@ import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Location from 'expo-location';
 
-import { COLORS, SCREEN_HEIGHT } from '../../components/passenger/constants';
+import { COLORS, DEFAULT_REGION, SCREEN_HEIGHT } from '../../components/passenger/constants';
 import { useRouteData } from '../../components/passenger/hooks/useRouteData';
 import { supabase } from '../../lib/supabase';
 
@@ -146,25 +146,9 @@ const OfflineIndicator = React.memo(({ isOffline }) => {
     );
 });
 
-// Updated RouteCard with safe passenger handling
 const RouteCard = React.memo(({ route, isActive, onPress }) => {
     const getRouteTypeColor = useCallback((type) => COLORS.routeType[type] || COLORS.text.tertiary, []);
     const getRouteTypeLabel = useCallback((type) => type === 'community' ? 'COM' : type === 'field' ? 'FLD' : 'SYS', []);
-
-    // Safely determine capacity
-    let capacityValue = 10;
-    let capacityText = '10-20';
-
-    if (route.passengers) {
-        const passengersStr = String(route.passengers);
-        capacityText = passengersStr;
-        const firstNumber = parseInt(passengersStr.split('-')[0], 10);
-        if (!isNaN(firstNumber)) {
-            capacityValue = firstNumber;
-        }
-    }
-
-    const capacityStyle = capacityValue < 15 ? styles.capacityLight : capacityValue > 25 ? styles.capacityHeavy : styles.capacityMedium;
 
     return (
         <TouchableOpacity style={[styles.routeCard, isActive && styles.routeCardActive]} onPress={onPress} activeOpacity={0.9}>
@@ -181,10 +165,9 @@ const RouteCard = React.memo(({ route, isActive, onPress }) => {
                     </View>
                 </View>
                 <View style={styles.routeMeta}>
-                    <Text style={styles.routeTime}>{route.estimatedTime}</Text>
-                    <View style={[styles.capacityTag, capacityStyle]}>
-                        <Text style={styles.capacityTagText}>{capacityText}</Text>
-                    </View>
+                    <Text style={styles.routeTime}>
+                        {route.estimatedTime ? `Est. ${route.estimatedTime} end to end` : 'Travel time unavailable'}
+                    </Text>
                 </View>
             </View>
         </TouchableOpacity>
@@ -381,6 +364,28 @@ const EmptyStateComponent = React.memo(({ isOffline, onRetry }) => (
         </Text>
         <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
             <Text style={styles.retryButtonText}>{isOffline ? 'Retry Connection' : 'Refresh Routes'}</Text>
+        </TouchableOpacity>
+    </View>
+));
+
+const LoadErrorState = React.memo(({ isOffline, onRetry }) => (
+    <View style={styles.errorState} accessibilityRole="alert">
+        <Feather name={isOffline ? 'wifi-off' : 'alert-circle'} size={32} color={COLORS.status.error} />
+        <Text style={styles.emptyTitle}>{"Couldn't load routes"}</Text>
+        <Text style={styles.emptyText}>
+            {isOffline ? "You're offline. Reconnect, then try again." : 'Something went wrong. Please try again.'}
+        </Text>
+        <TouchableOpacity style={styles.retryButton} onPress={onRetry} accessibilityRole="button">
+            <Text style={styles.retryButtonText}>Try again</Text>
+        </TouchableOpacity>
+    </View>
+));
+
+const RefreshErrorBanner = React.memo(({ onRetry }) => (
+    <View style={styles.refreshError} accessibilityRole="alert">
+        <Text style={styles.refreshErrorText}>{"Couldn't refresh. Showing routes loaded earlier."}</Text>
+        <TouchableOpacity onPress={onRetry} accessibilityRole="button" hitSlop={12}>
+            <Text style={styles.refreshErrorAction}>Try again</Text>
         </TouchableOpacity>
     </View>
 ));
@@ -869,7 +874,7 @@ export default function PassengerRoutes() {
         else navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home');
     }, [mode, exitDirectionsMode, navigation]);
 
-    const memoizedRegion = useMemo(() => state.mapRegion, [state.mapRegion]);
+    const memoizedRegion = useMemo(() => state.mapRegion || DEFAULT_REGION, [state.mapRegion]);
     const shouldHideRoutes = useMemo(() => walkingPaths.length > 0, [walkingPaths]);
 
     if (state.loading) return <LoadingScreen />;
@@ -951,9 +956,14 @@ export default function PassengerRoutes() {
                     >
                         {mode === 'routes' ? (
                             state.routes.length === 0 ? (
-                                <EmptyStateComponent isOffline={isOffline} onRetry={handleRetryConnection} />
+                                state.loadError ? (
+                                    <LoadErrorState isOffline={isOffline} onRetry={handleRetryConnection} />
+                                ) : (
+                                    <EmptyStateComponent isOffline={isOffline} onRetry={handleRetryConnection} />
+                                )
                             ) : (
                                 <View>
+                                    {state.loadError && <RefreshErrorBanner onRetry={onRefresh} />}
                                     {state.routes.map(route => (
                                         <RouteCard key={route.id} route={route} isActive={state.activeRoute === route.id} onPress={() => focusOnRoute(route)} />
                                     ))}
@@ -1195,24 +1205,28 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: COLORS.text.secondary,
     },
-    capacityTag: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 6,
+    errorState: {
+        alignItems: 'center',
+        paddingVertical: 16,
+        paddingHorizontal: 40,
     },
-    capacityLight: {
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    refreshError: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        backgroundColor: 'rgba(239, 68, 68, 0.08)',
     },
-    capacityMedium: {
-        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    refreshErrorText: {
+        flex: 1,
+        fontSize: 14,
+        color: COLORS.text.primary,
     },
-    capacityHeavy: {
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    },
-    capacityTagText: {
-        fontSize: 12,
-        color: COLORS.accent,
+    refreshErrorAction: {
+        fontSize: 14,
         fontWeight: '600',
+        color: COLORS.primary.dark,
     },
     emptyState: {
         alignItems: 'center',
