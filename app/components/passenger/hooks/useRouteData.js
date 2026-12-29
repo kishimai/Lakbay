@@ -9,7 +9,6 @@ import {
     extractCoordinates,
     normalizeCoordinates,
     calculateRegion,
-    calculateFare,
     calculateTravelTime,
     calculateRouteSegments,
 } from '../utils';
@@ -33,6 +32,7 @@ const initialState = {
     routes: [],
     pois: [],
     loading: true,
+    loadError: false,
     refreshing: false,
     userLocation: null,
     activeRoute: null,
@@ -46,7 +46,9 @@ const initialState = {
 function reducer(state, action) {
     switch (action.type) {
         case 'SET_ROUTES':
-            return { ...state, routes: action.payload };
+            return { ...state, routes: action.payload, loadError: false };
+        case 'SET_LOAD_ERROR':
+            return { ...state, loadError: action.payload };
         case 'SET_POIS':
             return { ...state, pois: action.payload };
         case 'SET_LOADING':
@@ -263,9 +265,7 @@ export const useRouteData = () => {
                     routeSegments: calculateRouteSegments(normalizedPoints),
                     originType: route.origin_type,
                     region: route.region_id ? regionMap.get(route.region_id) : 'Unknown',
-                    fare: calculateFare(route.length_meters),
                     estimatedTime: calculateTravelTime(route.length_meters),
-                    passengers: Math.floor(Math.random() * 20) + 10,
                     rating: (route.passenger_usage_score || 0).toFixed(1),
                     length: route.length_meters ? `${(route.length_meters / 1000).toFixed(1)} km` : 'N/A',
                     confidence: (route.data_confidence_score || 0).toFixed(1),
@@ -302,54 +302,8 @@ export const useRouteData = () => {
         } catch (error) {
             console.error('Error loading routes:', error);
 
-            // Mock fallback for network errors – includes generated colors
-            if (isMounted.current) {
-                const mockPoints = normalizeCoordinates([
-                    [120.9842, 14.5995], [120.9942, 14.6095], [121.0042, 14.6195],
-                    [121.0142, 14.6295], [121.0242, 14.6395]
-                ]);
-                const mockRoutes = [{
-                    id: 'mock-1',
-                    code: 'JEEP-001',
-                    name: 'JEEP-001',
-                    status: 'active',
-                    normalizedPoints: mockPoints,
-                    routeSegments: calculateRouteSegments(mockPoints),
-                    originType: 'system',
-                    region: 'Metro Manila',
-                    fare: '₱12-15',
-                    estimatedTime: '45-60 min',
-                    passengers: '20-30',
-                    rating: '4.5',
-                    length: '5.2 km',
-                    confidence: '4.2',
-                    verification: '3.8',
-                    adoption: '4.0',
-                    creditStatus: 'credited',
-                    createdAt: new Date().toISOString(),
-                    hasValidCoordinates: true,
-                    route_color: '#0066CC',   // Mock fallback color
-                }];
-
-                const mockPOIs = [
-                    {
-                        id: 'poi-1',
-                        type: 'terminal',
-                        name: 'Terminal A',
-                        coordinate: { latitude: 14.5995, longitude: 120.9842 },
-                    },
-                    {
-                        id: 'poi-2',
-                        type: 'stop',
-                        name: 'Bus Stop',
-                        coordinate: { latitude: 14.6095, longitude: 120.9942 },
-                    },
-                ];
-
-                dispatch({ type: 'SET_ROUTES', payload: mockRoutes });
-                dispatch({ type: 'SET_POIS', payload: mockPOIs });
-                if (!state.initialRegionSet) setInitialMapRegion(mockRoutes);
-            }
+            // Keep any routes that already loaded; the screen shows the error and a retry.
+            if (isMounted.current) dispatch({ type: 'SET_LOAD_ERROR', payload: true });
         } finally {
             if (isMounted.current) {
                 loadingRef.current = false;

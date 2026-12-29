@@ -74,19 +74,9 @@ export const calculateRegion = (coordinates, includeUserLocation = null, padding
 };
 
 // ---------- ROUTE METADATA ----------
-export const calculateFare = (lengthMeters) => {
-    if (!lengthMeters) return '₱12-15';
-    const lengthKm = lengthMeters / 1000;
-    const baseFare = 12, ratePerKm = 2, freeKm = 5;
-    let fare = baseFare;
-    if (lengthKm > freeKm) fare += Math.ceil((lengthKm - freeKm) * ratePerKm);
-    const minFare = Math.max(12, fare - 3);
-    const maxFare = fare + 3;
-    return `₱${minFare}-${maxFare}`;
-};
-
+// Estimate from route length at 20 km/h; null when the length is unknown.
 export const calculateTravelTime = (lengthMeters) => {
-    if (!lengthMeters) return '45-60 min';
+    if (!lengthMeters) return null;
     const lengthKm = lengthMeters / 1000;
     const estimatedMinutes = Math.round((lengthKm / 20) * 60);
     const minTime = Math.max(15, estimatedMinutes - 15);
