@@ -44,6 +44,8 @@ export async function startFakeSupabase(port = 0) {
             if (req.method === "POST") {
                 const user = { ...(await req.json()), id: crypto.randomUUID() };
                 authUsers.set(user.id, user);
+                // Mirrors the live on_auth_user_created trigger.
+                tables.users.push({ id: user.id, email: user.email, role: "passenger" });
                 return json(user);
             }
             const user = authUsers.get(id);
@@ -61,7 +63,13 @@ export async function startFakeSupabase(port = 0) {
         const matches = (r: Row) => filters.every(([k, v]) => String(r[k]) === v.slice(3));
         const rows = tables[table];
         if (req.method === "POST") {
-            rows.push(...[await req.json()].flat());
+            const merge = req.headers.get("Prefer")?.includes("resolution=merge-duplicates");
+            for (const row of [await req.json()].flat()) {
+                const existing = rows.find((r) => r.id === row.id);
+                if (!existing) rows.push(row);
+                else if (merge) Object.assign(existing, row);
+                else return json({ code: "23505", message: "duplicate key value violates unique constraint" }, 409);
+            }
             return new Response(null, { status: 201, headers: CORS });
         }
         if (req.method === "PATCH") {

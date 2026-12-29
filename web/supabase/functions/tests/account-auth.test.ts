@@ -77,7 +77,10 @@ test("an operator can create, edit, reset and delete an account", async () => {
     const created = await call("create-account", as);
     assertEquals(created.status, 200);
     assert(created.data.password && created.data.staff_id);
-    const id = fake.tables.users.find((u) => u.email === "new@example.test")!.id;
+    const rows = fake.tables.users.filter((u) => u.email === "new@example.test");
+    assertEquals(rows.length, 1);
+    assertEquals(rows[0].role, "administration");
+    const id = rows[0].id;
     assert(fake.tables.administration.some((r) => r.id === id));
 
     const edited = await call("edit-account", as, { user_id: id, full_name: "Renamed", role: "operator", role_variant: "x" });

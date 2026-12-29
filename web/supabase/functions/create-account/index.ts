@@ -49,8 +49,9 @@ Deno.serve(async (req) => {
         });
         if (authError) throw authError;
 
-        // Insert into public.users table
-        const { error: userError } = await supabase.from("users").insert([
+        // The on_auth_user_created trigger has already added a passenger row for this
+        // user, so fill that row in instead of inserting a duplicate.
+        const { error: userError } = await supabase.from("users").upsert([
             { id: authData.user.id, email, full_name, phone, role, staff_id },
         ]);
         if (userError) throw userError;
