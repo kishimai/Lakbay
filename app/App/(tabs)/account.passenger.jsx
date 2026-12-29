@@ -175,6 +175,8 @@ export default function PassengerAccount() {
                         </Text>
 
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Sign in"
                             style={[styles.button, styles.primaryButton]}
                             onPress={() => router.push("/login")}
                             activeOpacity={0.8}
@@ -184,6 +186,8 @@ export default function PassengerAccount() {
                         </TouchableOpacity>
 
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Create account"
                             style={[styles.button, styles.secondaryButton]}
                             onPress={() => router.push("/register")}
                             activeOpacity={0.8}
@@ -192,6 +196,8 @@ export default function PassengerAccount() {
                         </TouchableOpacity>
 
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Back to home"
                             style={styles.backLink}
                             onPress={() => router.push("/home.passenger")}
                         >
@@ -243,6 +249,8 @@ export default function PassengerAccount() {
                             <Text style={styles.userEmail}>{profile?.email || 'No email'}</Text>
                         </View>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Go to home"
                             style={styles.homeButton}
                             onPress={() => router.push("/home.passenger")}
                             activeOpacity={0.7}
@@ -266,6 +274,9 @@ export default function PassengerAccount() {
                 {!isGuest && profile?.is_contributor ? (
                     <Animated.View style={[styles.section, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Contributor dashboard"
+                            accessibilityHint="Manage your submissions"
                             style={styles.contributorCard}
                             onPress={() => router.push('/contributor/dashboard')}
                         >
@@ -282,6 +293,9 @@ export default function PassengerAccount() {
                 ) : !isGuest && !profile?.is_contributor ? (
                     <Animated.View style={[styles.section, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Become a contributor"
+                            accessibilityHint="Help map routes and places for your community"
                             style={styles.contributorCard}
                             onPress={() => router.push('/contributor-application')}
                         >
@@ -303,7 +317,7 @@ export default function PassengerAccount() {
                     <View style={styles.sectionHeader}>
                         <Text style={styles.sectionTitle}>Recent Activity</Text>
                         {recentActivity.length > 0 && (
-                            <TouchableOpacity onPress={() => router.push("/activity")}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="See all recent activity" onPress={() => router.push("/activity")}>
                                 <Text style={styles.seeAll}>See all</Text>
                             </TouchableOpacity>
                         )}
@@ -331,6 +345,8 @@ export default function PassengerAccount() {
                 {/* Sign Out & Version */}
                 <Animated.View style={[styles.footer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Sign out"
                         style={styles.signOutButton}
                         onPress={handleSignOut}
                         activeOpacity={0.8}

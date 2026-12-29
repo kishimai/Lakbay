@@ -280,7 +280,7 @@ export default function SuggestRoute() {
     return (
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                     <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                 </TouchableOpacity>
                 <Text style={styles.title}>Suggest a Route</Text>
@@ -290,12 +290,18 @@ export default function SuggestRoute() {
             {/* Mode selector */}
             <View style={styles.modeSelector}>
                 <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="New route"
+                    accessibilityState={{ selected: mode === 'new' }}
                     style={[styles.modeButton, mode === 'new' && styles.activeMode]}
                     onPress={() => setMode('new')}
                 >
                     <Text style={[styles.modeText, mode === 'new' && styles.activeModeText]}>New Route</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit route"
+                    accessibilityState={{ selected: mode === 'edit' }}
                     style={[styles.modeButton, mode === 'edit' && styles.activeMode]}
                     onPress={() => setMode('edit')}
                 >
@@ -307,7 +313,7 @@ export default function SuggestRoute() {
             {mode === 'edit' && (
                 <View style={styles.editRouteSection}>
                     {!selectedRoute ? (
-                        <TouchableOpacity style={styles.selectRouteButton} onPress={() => setShowRoutePicker(true)}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Select a route to edit" style={styles.selectRouteButton} onPress={() => setShowRoutePicker(true)}>
                             <Feather name="list" size={20} color={COLORS.primary} />
                             <Text style={styles.selectRouteText}>Select a route to edit</Text>
                         </TouchableOpacity>
@@ -317,7 +323,7 @@ export default function SuggestRoute() {
                                 <Text style={styles.infoLabel}>Editing:</Text>
                                 <Text style={styles.infoValue}>{selectedRoute.route_code}</Text>
                             </View>
-                            <TouchableOpacity onPress={handleChangeRoute} style={styles.changeRouteButton}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Change route, editing ${selectedRoute.route_code}`} onPress={handleChangeRoute} style={styles.changeRouteButton}>
                                 <Feather name="refresh-ccw" size={18} color={COLORS.primary} />
                                 <Text style={styles.changeRouteText}>Change</Text>
                             </TouchableOpacity>
@@ -333,6 +339,7 @@ export default function SuggestRoute() {
                         <View style={styles.inputGroup}>
                             <Text style={styles.label}>Route Code *</Text>
                             <TextInput
+                                accessibilityLabel="Route code, required"
                                 style={[styles.input, errors.routeCode && styles.inputError]}
                                 value={routeCode}
                                 onChangeText={(text) => setRouteCode(text)}
@@ -345,6 +352,8 @@ export default function SuggestRoute() {
                         <View style={styles.inputGroup}>
                             <Text style={styles.label}>Region *</Text>
                             <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel={selectedRegion ? `Region, ${regions.find(r => r.region_id === selectedRegion)?.name}` : 'Select a region'}
                                 style={[styles.regionPicker, errors.region && styles.inputError]}
                                 onPress={() => setShowRegionPicker(true)}
                             >
@@ -363,6 +372,7 @@ export default function SuggestRoute() {
                 <View style={styles.inputGroup}>
                     <Text style={styles.label}>Description (optional)</Text>
                     <TextInput
+                        accessibilityLabel="Description, optional"
                         style={[styles.input, styles.textArea]}
                         value={description}
                         onChangeText={(text) => setDescription(text)}
@@ -415,18 +425,18 @@ export default function SuggestRoute() {
 
                 <View style={styles.recordingButtons}>
                     {!recording ? (
-                        <TouchableOpacity style={styles.recordButton} onPress={startRecording}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start recording" style={styles.recordButton} onPress={startRecording}>
                             <Feather name="circle" size={20} color="#FFFFFF" />
                             <Text style={styles.recordButtonText}>Start Recording</Text>
                         </TouchableOpacity>
                     ) : (
-                        <TouchableOpacity style={styles.stopButton} onPress={stopRecording}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Stop recording" style={styles.stopButton} onPress={stopRecording}>
                             <Feather name="square" size={20} color="#FFFFFF" />
                             <Text style={styles.stopButtonText}>Stop Recording</Text>
                         </TouchableOpacity>
                     )}
                     {recordedPoints.length > 0 && !recording && (
-                        <TouchableOpacity style={styles.resetButton} onPress={resetRecording}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete recording" style={styles.resetButton} onPress={resetRecording}>
                             <Feather name="trash-2" size={20} color={COLORS.text.secondary} />
                         </TouchableOpacity>
                     )}
@@ -435,6 +445,9 @@ export default function SuggestRoute() {
             </View>
 
             <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Submit suggestion"
+                accessibilityState={{ disabled: isSubmitting || (mode === 'edit' && !selectedRoute) || (mode === 'new' && (!routeCode.trim() || !selectedRegion)), busy: isSubmitting }}
                 style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
                 onPress={handleSubmit}
                 disabled={isSubmitting || (mode === 'edit' && !selectedRoute) || (mode === 'new' && (!routeCode.trim() || !selectedRegion))}
@@ -454,7 +467,7 @@ export default function SuggestRoute() {
                 <View style={styles.modalContainer}>
                     <View style={styles.modalHeader}>
                         <Text style={styles.modalTitle}>Select Route</Text>
-                        <TouchableOpacity onPress={() => setShowRoutePicker(false)}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRoutePicker(false)}>
                             <Feather name="x" size={24} color={COLORS.text.primary} />
                         </TouchableOpacity>
                     </View>
@@ -465,7 +478,7 @@ export default function SuggestRoute() {
                             data={routes}
                             keyExtractor={item => item.id}
                             renderItem={({ item }) => (
-                                <TouchableOpacity style={styles.routeItem} onPress={() => handleSelectRoute(item)}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Route ${item.route_code}`} style={styles.routeItem} onPress={() => handleSelectRoute(item)}>
                                     <Text style={styles.routeItemCode}>{item.route_code}</Text>
                                 </TouchableOpacity>
                             )}
@@ -479,7 +492,7 @@ export default function SuggestRoute() {
                 <View style={styles.modalContainer}>
                     <View style={styles.modalHeader}>
                         <Text style={styles.modalTitle}>Select Region</Text>
-                        <TouchableOpacity onPress={() => setShowRegionPicker(false)}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRegionPicker(false)}>
                             <Feather name="x" size={24} color={COLORS.text.primary} />
                         </TouchableOpacity>
                     </View>
@@ -490,7 +503,7 @@ export default function SuggestRoute() {
                             data={regions}
                             keyExtractor={item => item.region_id}
                             renderItem={({ item }) => (
-                                <TouchableOpacity style={styles.routeItem} onPress={() => handleSelectRegion(item.region_id)}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected: selectedRegion === item.region_id }} style={styles.routeItem} onPress={() => handleSelectRegion(item.region_id)}>
                                     <Text style={styles.routeItemCode}>{item.name}</Text>
                                 </TouchableOpacity>
                             )}

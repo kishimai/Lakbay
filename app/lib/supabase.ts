@@ -16,5 +16,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        // Email links carry a one-time code that only this phone can use, so
+        // another app that claims the same URL scheme cannot take the session.
+        flowType: 'pkce',
     },
 });

@@ -148,7 +148,7 @@ export default function ContributorDashboard() {
         >
             {/* Header with welcome */}
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                     <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                 </TouchableOpacity>
                 <View style={styles.badge}>
@@ -208,7 +208,7 @@ export default function ContributorDashboard() {
             <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                     <Text style={styles.sectionTitle}>Recent Submissions</Text>
-                    <TouchableOpacity onPress={() => router.push('/contributor/all-submissions')}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="See all submissions" onPress={() => router.push('/contributor/all-submissions')}>
                         <Text style={styles.seeAll}>See all</Text>
                     </TouchableOpacity>
                 </View>
@@ -240,7 +240,7 @@ const StatPill = ({ icon, label, value, color }) => (
 );
 
 const ActionButton = ({ icon, label, onPress, color }) => (
-    <TouchableOpacity style={[styles.actionButton, { borderColor: color }]} onPress={onPress}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} style={[styles.actionButton, { borderColor: color }]} onPress={onPress}>
         <Feather name={icon} size={24} color={color} />
         <Text style={[styles.actionLabel, { color }]}>{label}</Text>
     </TouchableOpacity>

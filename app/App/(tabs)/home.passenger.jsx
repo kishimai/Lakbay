@@ -46,7 +46,7 @@ const AnimatedJeepCard = React.memo(({ jeep, onPress, fadeAnim }) => {
     }, []);
     return (
         <Animated.View style={[styles.jeepCard, { transform: [{ scale: jeepCardScale }], opacity: fadeAnim }]}>
-            <TouchableOpacity activeOpacity={0.9} onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Jeep ${jeep.route}, ${jeep.distance} away, arriving ${jeep.arrival}`} accessibilityHint="Opens the routes map" activeOpacity={0.9} onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress}>
                 <View style={styles.routeBadge}>
                     <Text style={styles.routeCode}>{jeep.route}</Text>
                 </View>
@@ -278,6 +278,8 @@ export default function PassengerHome() {
                         </Animated.View>
                         <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
                             <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Account"
                                 style={styles.accountButton}
                                 onPress={navigateToAccount}
                                 onPressIn={() => handlePressIn(buttonScale)}
@@ -297,6 +299,7 @@ export default function PassengerHome() {
                     <View style={styles.searchInputWrapper}>
                         <Feather name="search" size={18} color={COLORS.text.secondary} />
                         <TextInput
+                            accessibilityLabel="Search for a destination"
                             style={styles.searchInput}
                             placeholder="Where to?"
                             placeholderTextColor={COLORS.text.secondary}
@@ -321,7 +324,7 @@ export default function PassengerHome() {
                         <View style={styles.modalContent}>
                             <View style={styles.modalHeader}>
                                 <Text style={styles.modalTitle}>Select a place</Text>
-                                <TouchableOpacity onPress={handleCloseModal}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={handleCloseModal}>
                                     <Feather name="x" size={24} color={COLORS.text.primary} />
                                 </TouchableOpacity>
                             </View>
@@ -329,7 +332,7 @@ export default function PassengerHome() {
                                 data={poiResults}
                                 keyExtractor={(item) => item.id}
                                 renderItem={({ item }) => (
-                                    <TouchableOpacity style={styles.poiItem} onPress={() => handleSelectPOI(item)}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.type}`} accessibilityHint="Gets directions to this place" style={styles.poiItem} onPress={() => handleSelectPOI(item)}>
                                         <Feather name="map-pin" size={20} color={COLORS.primary} />
                                         <View style={styles.poiInfo}>
                                             <Text style={styles.poiName}>{item.name}</Text>
@@ -368,6 +371,8 @@ export default function PassengerHome() {
                             <Text style={styles.sectionTitle}>Routes Near You</Text>
                         </View>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="See all routes"
                             onPress={navigateToRoutes}
                             onPressIn={() => handlePressIn(buttonScale)}
                             onPressOut={() => handlePressOut(buttonScale)}
@@ -395,6 +400,9 @@ export default function PassengerHome() {
                                 style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: cardAnimations[index] || 1 }] }}
                             >
                                 <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Route ${route.code}, ${route.time} away`}
+                                    accessibilityHint="Opens the routes map"
                                     style={styles.routeCard}
                                     onPress={navigateToRoutes}
                                     onPressIn={() => handleCardPressIn(index)}
@@ -424,6 +432,8 @@ export default function PassengerHome() {
                 {isGuest && (
                     <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Sign up to save routes"
                             style={styles.guestSection}
                             onPress={() => router.push('/register')}
                             onPressIn={() => handlePressIn(buttonScale)}
