@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "https://esm.sh/@supabase/supabase-js@2": "npm:@supabase/supabase-js@2"
+  },
+  "tasks": {
+    "test": "deno test --no-lock --allow-net --allow-env --allow-read account-auth.test.ts"
+  }
+}

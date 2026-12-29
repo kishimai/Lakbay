@@ -90,5 +90,4 @@ Computed trust metrics for routes, derived from driver GPS, passenger data, fiel
 System-wide accountability layer for governance, abuse detection, and regulatory audits.
 
 name: lAKBAY
-822920260206 / coreoperator@etranspo.com : yvX)ZT!^
 
