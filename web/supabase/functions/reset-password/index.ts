@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireOperator } from "../_shared/requireOperator.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,6 +31,9 @@ Deno.serve(async (req) => {
       headers: corsHeaders,
     });
   }
+
+  const denied = await requireOperator(req, supabase, corsHeaders);
+  if (denied) return denied;
 
   try {
     const { user_id } = await req.json();

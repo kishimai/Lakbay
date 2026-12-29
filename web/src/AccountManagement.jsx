@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { supabase } from "../src/supabase.jsx";
+import { callAccountFunction } from "./accountFunctions.js";
 
 // Role configurations
 const ROLES = [
@@ -198,23 +199,7 @@ export default function AccountManagement() {
         setCreationResult(null);
 
         try {
-            const res = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-account`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-                    },
-                    body: JSON.stringify(newAccount),
-                }
-            );
-
-            const data = await res.json();
-
-            if (!data.success) {
-                throw new Error(data.error || "Failed to create account");
-            }
+            const data = await callAccountFunction(supabase, "create-account", newAccount, "Failed to create account");
 
             setCreationResult(data);
             setNewAccount({
@@ -244,26 +229,10 @@ export default function AccountManagement() {
         setActionError(null);
 
         try {
-            const res = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/edit-account`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-                    },
-                    body: JSON.stringify({
-                        user_id: selectedAccount.id,
-                        ...editForm
-                    }),
-                }
-            );
-
-            const data = await res.json();
-
-            if (!data.success) {
-                throw new Error(data.error || "Failed to update account");
-            }
+            await callAccountFunction(supabase, "edit-account", {
+                user_id: selectedAccount.id,
+                ...editForm
+            }, "Failed to update account");
 
             setSuccessMessage("Account updated successfully!");
             setTimeout(() => {
@@ -283,23 +252,7 @@ export default function AccountManagement() {
         if (!window.confirm("Are you sure you want to reset the password for this account?")) return;
 
         try {
-            const res = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reset-password`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-                    },
-                    body: JSON.stringify({ user_id: userId }),
-                }
-            );
-
-            const data = await res.json();
-
-            if (!data.success) {
-                throw new Error(data.error || "Failed to reset password");
-            }
+            const data = await callAccountFunction(supabase, "reset-password", { user_id: userId }, "Failed to reset password");
 
             alert(`Password reset successful!\n\nNew password: ${data.password}\n\nPlease provide this to the user securely.`);
         } catch (err) {
@@ -311,23 +264,7 @@ export default function AccountManagement() {
         if (!window.confirm("Are you sure you want to delete this account? This action cannot be undone.")) return;
 
         try {
-            const res = await fetch(
-                `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/delete-account`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
-                    },
-                    body: JSON.stringify({ user_id: userId }),
-                }
-            );
-
-            const data = await res.json();
-
-            if (!data.success) {
-                throw new Error(data.error || "Failed to delete account");
-            }
+            await callAccountFunction(supabase, "delete-account", { user_id: userId }, "Failed to delete account");
 
             await fetchAccounts();
         } catch (err) {

@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireOperator } from "../_shared/requireOperator.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -30,6 +31,9 @@ function generateTempPassword(length = 8) {
 Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+    const denied = await requireOperator(req, supabase, corsHeaders);
+    if (denied) return denied;
+
     try {
         const { email, full_name, role, role_variant, phone } = await req.json();
 
@@ -45,8 +49,9 @@ Deno.serve(async (req) => {
         });
         if (authError) throw authError;
 
-        // Insert into public.users table
-        const { error: userError } = await supabase.from("users").insert([
+        // The on_auth_user_created trigger has already added a passenger row for this
+        // user, so fill that row in instead of inserting a duplicate.
+        const { error: userError } = await supabase.from("users").upsert([
             { id: authData.user.id, email, full_name, phone, role, staff_id },
         ]);
         if (userError) throw userError;

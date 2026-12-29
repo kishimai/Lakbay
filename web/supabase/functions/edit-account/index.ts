@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireOperator } from "../_shared/requireOperator.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -17,6 +18,9 @@ Deno.serve(async (req) => {
     if (req.method !== "POST") {
         return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
     }
+
+    const denied = await requireOperator(req, supabaseAdmin, corsHeaders);
+    if (denied) return denied;
 
     try {
         const { user_id, full_name, phone, role, role_variant, email } = await req.json();
