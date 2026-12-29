@@ -1,20 +1,24 @@
 // app/lib/useProfile.js
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from './supabase';
-
-const profileCache = new Map();
-const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+import {
+    getCachedProfile,
+    setCachedProfile,
+    clearCachedProfile,
+    subscribeToProfiles,
+} from './profileCache';
 
 export function useProfile(session) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const isMounted = useRef(true);
-    const fetchInProgress = useRef(false);
+    const fetchInProgress = useRef(null); // id of the user being fetched
 
     const fetchProfile = useCallback(async () => {
         // If no session, we cannot have a profile (user is not signed in at all)
         if (!session) {
+            fetchInProgress.current = null;
             if (isMounted.current) {
                 setProfile(null);
                 setLoading(false);
@@ -22,23 +26,20 @@ export function useProfile(session) {
             return;
         }
 
-        if (fetchInProgress.current) return;
-        fetchInProgress.current = true;
+        const userId = session.user.id;
+        if (fetchInProgress.current === userId) return;
+        fetchInProgress.current = userId;
         setLoading(true);
         setError(null);
 
-        const userId = session.user.id;
-        const cacheKey = `user:${userId}`;
+        // False once this screen is gone or a different user has signed in
+        const isCurrent = () => isMounted.current && fetchInProgress.current === userId;
 
         try {
             // Check cache first
-            const cached = profileCache.get(cacheKey);
-            if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-                if (isMounted.current) {
-                    setProfile(cached.profile);
-                    setLoading(false);
-                }
-                fetchInProgress.current = false;
+            const cached = getCachedProfile(userId);
+            if (cached) {
+                if (isCurrent()) setProfile(cached);
                 return;
             }
 
@@ -88,19 +89,18 @@ export function useProfile(session) {
                 }
             }
 
-            // Cache and set state
-            profileCache.set(cacheKey, { profile: data, timestamp: Date.now() });
-            if (isMounted.current) {
-                setProfile(data);
-            }
+            // Another screen may have saved a newer profile while this was loading
+            const newer = getCachedProfile(userId);
+            if (!newer) setCachedProfile(userId, data);
+            if (isCurrent()) setProfile(newer || data);
         } catch (err) {
             console.error('Error in fetchProfile:', err);
-            if (isMounted.current) {
+            if (isCurrent()) {
                 setError(err instanceof Error ? err : new Error(String(err)));
             }
         } finally {
-            if (isMounted.current) setLoading(false);
-            fetchInProgress.current = false;
+            if (isCurrent()) setLoading(false);
+            if (fetchInProgress.current === userId) fetchInProgress.current = null;
         }
     }, [session]);
 
@@ -113,10 +113,16 @@ export function useProfile(session) {
         };
     }, [fetchProfile]);
 
+    // Pick up changes saved by other screens
+    const userId = session?.user?.id;
+    useEffect(() => subscribeToProfiles((changedUserId, changedProfile) => {
+        if (changedUserId === userId) setProfile(changedProfile);
+    }), [userId]);
+
     // Manual refresh
     const refresh = useCallback(async () => {
         if (session) {
-            profileCache.delete(`user:${session.user.id}`);
+            clearCachedProfile(session.user.id);
             await fetchProfile();
         }
     }, [session, fetchProfile]);
@@ -138,7 +144,7 @@ export function useProfile(session) {
             if (updateError) throw updateError;
 
             const updatedProfile = { ...profile, ...data };
-            profileCache.set(`user:${session.user.id}`, { profile: updatedProfile, timestamp: Date.now() });
+            setCachedProfile(session.user.id, updatedProfile);
             if (isMounted.current) setProfile(updatedProfile);
 
             return { success: true };

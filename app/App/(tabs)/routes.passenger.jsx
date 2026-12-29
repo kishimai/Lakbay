@@ -21,6 +21,7 @@ import * as Location from 'expo-location';
 
 import { COLORS, SCREEN_HEIGHT } from '../../components/passenger/constants';
 import { useRouteData } from '../../components/passenger/hooks/useRouteData';
+import { findBestTrip, findPlaceName } from '../../components/passenger/directions';
 import { supabase } from '../../lib/supabase';
 
 // ---------- CUSTOM MAP STYLE ----------
@@ -79,53 +80,6 @@ const decodePolyline = (encoded) => {
     return points;
 };
 
-// ---------- UTILITY ----------
-const haversineDistance = (lat1, lon1, lat2, lon2) => {
-    const R = 6371e3;
-    const φ1 = lat1 * Math.PI / 180;
-    const φ2 = lat2 * Math.PI / 180;
-    const Δφ = (lat2 - lat1) * Math.PI / 180;
-    const Δλ = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-        Math.cos(φ1) * Math.cos(φ2) *
-        Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-};
-
-// ---------- ROUTE HELPERS ----------
-const findNearestStopIndex = (point, stops) => {
-    let minDist = Infinity;
-    let minIndex = -1;
-    stops.forEach((stop, idx) => {
-        const dist = haversineDistance(point.latitude, point.longitude, stop.latitude, stop.longitude);
-        if (dist < minDist) {
-            minDist = dist;
-            minIndex = idx;
-        }
-    });
-    console.log(`[findNearestStopIndex] Min distance: ${minDist}m, index: ${minIndex}`);
-    return minIndex;
-};
-
-const estimateRideDistance = (stops, startIdx, endIdx) => {
-    let total = 0;
-    for (let i = startIdx; i < endIdx; i++) {
-        total += haversineDistance(stops[i].latitude, stops[i].longitude, stops[i + 1].latitude, stops[i + 1].longitude);
-    }
-    return total;
-};
-
-const createSyntheticStops = (route) => {
-    if (!route.normalizedPoints || route.normalizedPoints.length === 0) return [];
-    return route.normalizedPoints.map((point, idx) => ({
-        id: `${route.id}-point-${idx}`,
-        name: `Point ${idx + 1}`,
-        latitude: point.latitude,
-        longitude: point.longitude,
-    }));
-};
-
 // ---------- SUB-COMPONENTS ----------
 const LoadingScreen = React.memo(() => (
     <View style={styles.loadingContainer}>
@@ -167,7 +121,7 @@ const RouteCard = React.memo(({ route, isActive, onPress }) => {
     const capacityStyle = capacityValue < 15 ? styles.capacityLight : capacityValue > 25 ? styles.capacityHeavy : styles.capacityMedium;
 
     return (
-        <TouchableOpacity style={[styles.routeCard, isActive && styles.routeCardActive]} onPress={onPress} activeOpacity={0.9}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Route ${route.code}, ${route.region || 'Jeepney route'}, ${route.estimatedTime}`} accessibilityHint="Shows this route on the map" accessibilityState={{ selected: isActive }} style={[styles.routeCard, isActive && styles.routeCardActive]} onPress={onPress} activeOpacity={0.9}>
             <View style={styles.routeBadge}>
                 <Text style={styles.routeCode}>{route.code}</Text>
             </View>
@@ -379,7 +333,7 @@ const EmptyStateComponent = React.memo(({ isOffline, onRetry }) => (
         <Text style={styles.emptyText}>
             {isOffline ? 'Connect to internet to load routes' : 'Routes will appear here when available'}
         </Text>
-        <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={isOffline ? 'Retry connection' : 'Refresh routes'} style={styles.retryButton} onPress={onRetry}>
             <Text style={styles.retryButtonText}>{isOffline ? 'Retry Connection' : 'Refresh Routes'}</Text>
         </TouchableOpacity>
     </View>
@@ -387,7 +341,7 @@ const EmptyStateComponent = React.memo(({ isOffline, onRetry }) => (
 
 const DirectionsHeader = React.memo(({ onBack, startText, endText, onGo, isLoading }) => (
     <View style={styles.directionsHeader}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close directions" onPress={onBack} style={styles.backButton}>
             <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
         </TouchableOpacity>
         <View style={styles.directionsCard}>
@@ -402,7 +356,7 @@ const DirectionsHeader = React.memo(({ onBack, startText, endText, onGo, isLoadi
                     <Text style={styles.locationText} numberOfLines={1}>{endText || 'Destination'}</Text>
                 </View>
             </View>
-            <TouchableOpacity style={styles.goButton} onPress={onGo} disabled={isLoading}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go" accessibilityState={{ disabled: isLoading, busy: isLoading }} style={styles.goButton} onPress={onGo} disabled={isLoading}>
                 {isLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.goButtonText}>GO</Text>}
             </TouchableOpacity>
         </View>
@@ -416,14 +370,14 @@ const DirectionStep = React.memo(({ step, index, isLast }) => {
 
     let icon, backgroundColor;
     if (step.type === 'walk') {
-        icon = <Feather name="foot" size={20} color={COLORS.primary.main} />;
+        icon = <MaterialIcons name="directions-walk" size={20} color={COLORS.primary.main} />;
         backgroundColor = COLORS.primary.light;
     } else if (step.type === 'ride') {
         icon = <MaterialIcons name="directions-bus" size={20} color="#FFFFFF" />;
-        backgroundColor = COLORS.success;
+        backgroundColor = COLORS.status.success;
     } else {
         icon = <MaterialIcons name="place" size={20} color="#FFFFFF" />;
-        backgroundColor = COLORS.warning;
+        backgroundColor = COLORS.status.warning;
     }
 
     return (
@@ -494,6 +448,8 @@ export default function PassengerRoutes() {
 
     const [markerOpacity] = useState(new RNAnimated.Value(1));
     const prevSelectedLocationRef = useRef(null);
+    const poisRef = useRef(state.pois);
+    poisRef.current = state.pois;
     const params = useMemo(() => route.params || {}, [route.params]);
 
     // ---------- Bottom Sheet with Offset‑Based Dragging ----------
@@ -639,118 +595,10 @@ export default function PassengerRoutes() {
             setEndText(destName);
             setStartText('Current location');
 
-            const MAX_WALK = 2000;
+            const trip = findBestTrip(state.routes, userCoord, destCoord);
 
-            const userStopCandidates = [];
-            const destStopCandidates = [];
-
-            for (const route of state.routes) {
-                if (!route.normalizedPoints?.length) continue;
-                const stops = createSyntheticStops(route);
-
-                const userIdx = findNearestStopIndex(userCoord, stops);
-                const userWalk = haversineDistance(userCoord.latitude, userCoord.longitude, stops[userIdx].latitude, stops[userIdx].longitude);
-                if (userWalk <= MAX_WALK) {
-                    userStopCandidates.push({ route, stopIndex: userIdx, stopCoord: stops[userIdx], walkDist: userWalk });
-                }
-
-                const destIdx = findNearestStopIndex(destCoord, stops);
-                const destWalk = haversineDistance(destCoord.latitude, destCoord.longitude, stops[destIdx].latitude, stops[destIdx].longitude);
-                if (destWalk <= MAX_WALK) {
-                    destStopCandidates.push({ route, stopIndex: destIdx, stopCoord: stops[destIdx], walkDist: destWalk });
-                }
-            }
-
-            const TRANSFER_DIST = 300;
-
-            let bestSingle = null;
-            let bestSingleWalk = Infinity;
-            let bestSingleRide = Infinity;
-
-            for (const route of state.routes) {
-                const stops = createSyntheticStops(route);
-                const userIdx = findNearestStopIndex(userCoord, stops);
-                const destIdx = findNearestStopIndex(destCoord, stops);
-                if (destIdx > userIdx) {
-                    const walkTo = haversineDistance(userCoord.latitude, userCoord.longitude, stops[userIdx].latitude, stops[userIdx].longitude);
-                    const walkFrom = haversineDistance(destCoord.latitude, destCoord.longitude, stops[destIdx].latitude, stops[destIdx].longitude);
-                    const totalWalk = walkTo + walkFrom;
-                    if (totalWalk <= MAX_WALK * 2) {
-                        const ride = estimateRideDistance(stops, userIdx, destIdx);
-                        if (totalWalk < bestSingleWalk || (totalWalk === bestSingleWalk && ride < bestSingleRide)) {
-                            bestSingleWalk = totalWalk;
-                            bestSingleRide = ride;
-                            bestSingle = {
-                                route,
-                                userStopIndex: userIdx,
-                                destStopIndex: destIdx,
-                                walkToDist: walkTo,
-                                walkFromDist: walkFrom,
-                                rideDist: ride,
-                                usedStops: stops,
-                                boardingStop: stops[userIdx],
-                                alightingStop: stops[destIdx],
-                            };
-                        }
-                    }
-                }
-            }
-
-            let bestTransfer = null;
-            let bestTransferWalk = Infinity;
-            let bestTransferRide = Infinity;
-
-            for (const u of userStopCandidates) {
-                for (const d of destStopCandidates) {
-                    if (u.route.id === d.route.id) continue;
-
-                    const stopsA = createSyntheticStops(u.route);
-                    const stopsB = createSyntheticStops(d.route);
-
-                    for (let i = u.stopIndex + 1; i < stopsA.length; i++) {
-                        const stopA = stopsA[i];
-                        for (let j = 0; j < d.stopIndex; j++) {
-                            const stopB = stopsB[j];
-                            const transferDist = haversineDistance(stopA.latitude, stopA.longitude, stopB.latitude, stopB.longitude);
-                            if (transferDist <= TRANSFER_DIST) {
-                                const walk1 = u.walkDist;
-                                const ride1 = estimateRideDistance(stopsA, u.stopIndex, i);
-                                const walkTransfer = transferDist;
-                                const ride2 = estimateRideDistance(stopsB, j, d.stopIndex);
-                                const walk2 = d.walkDist;
-
-                                const totalWalk = walk1 + walkTransfer + walk2;
-                                const totalRide = ride1 + ride2;
-
-                                if (totalWalk < bestTransferWalk || (totalWalk === bestTransferWalk && totalRide < bestTransferRide)) {
-                                    bestTransferWalk = totalWalk;
-                                    bestTransferRide = totalRide;
-                                    bestTransfer = {
-                                        routeA: u.route,
-                                        routeB: d.route,
-                                        boardStop: u.stopCoord,
-                                        transferStopA: stopA,
-                                        transferStopB: stopB,
-                                        destStop: d.stopCoord,
-                                        walk1Dist: walk1,
-                                        ride1Dist: ride1,
-                                        walkTransferDist: transferDist,
-                                        ride2Dist: ride2,
-                                        walk2Dist: walk2,
-                                        boardIndex: u.stopIndex,
-                                        transferIndexA: i,
-                                        transferIndexB: j,
-                                        destIndex: d.stopIndex,
-                                    };
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (bestSingle && (!bestTransfer || bestSingleWalk <= bestTransferWalk)) {
-                console.log('[fetchJeepneyDirections] Using single route (walk =', bestSingleWalk.toFixed(0), 'm)');
+            if (trip?.type === 'single') {
+                const bestSingle = trip;
                 const { boardingStop, alightingStop, userStopIndex, destStopIndex, walkToDist, walkFromDist, rideDist } = bestSingle;
 
                 const walkTo = await fetchWalkingRoute(
@@ -769,10 +617,13 @@ export default function PassengerRoutes() {
                     { latitude: destCoord.latitude, longitude: destCoord.longitude },
                 ];
 
+                const routeCode = bestSingle.route.code;
+                const boardAt = findPlaceName(boardingStop, poisRef.current);
+                const alightAt = findPlaceName(alightingStop, poisRef.current);
                 const steps = [
-                    { type: 'walk', cost: walkToDist, description: `Walk to ${boardingStop.name}` },
-                    { type: 'ride', routeCode: bestSingle.route.code, cost: rideDist, description: `Ride ${bestSingle.route.code}` },
-                    { type: 'alight', description: `Get off at ${alightingStop.name}`, stopName: alightingStop.name },
+                    { type: 'walk', cost: walkToDist, description: `Walk to ${boardAt || `the ${routeCode} route`}` },
+                    { type: 'ride', routeCode, cost: rideDist, description: `Ride ${routeCode}` },
+                    { type: 'alight', description: `Get off at ${alightAt || `the closest point to ${destName}`}`, stopName: alightAt },
                     { type: 'walk', cost: walkFromDist, description: `Walk to ${destName}` },
                 ];
 
@@ -789,8 +640,8 @@ export default function PassengerRoutes() {
                 return;
             }
 
-            if (bestTransfer) {
-                console.log('[fetchJeepneyDirections] Using transfer route (walk =', bestTransferWalk.toFixed(0), 'm)');
+            if (trip?.type === 'transfer') {
+                const bestTransfer = trip;
                 const walk1 = await fetchWalkingRoute(
                     userCoord.latitude, userCoord.longitude,
                     bestTransfer.boardStop.latitude, bestTransfer.boardStop.longitude
@@ -815,10 +666,11 @@ export default function PassengerRoutes() {
                     { latitude: destCoord.latitude, longitude: destCoord.longitude },
                 ];
 
+                const boardAt = findPlaceName(bestTransfer.boardStop, poisRef.current);
                 const steps = [
-                    { type: 'walk', cost: bestTransfer.walk1Dist, description: `Walk to ${bestTransfer.boardStop.name || 'boarding point'}` },
+                    { type: 'walk', cost: bestTransfer.walk1Dist, description: `Walk to ${boardAt || `the ${bestTransfer.routeA.code} route`}` },
                     { type: 'ride', routeCode: bestTransfer.routeA.code, cost: bestTransfer.ride1Dist, description: `Ride ${bestTransfer.routeA.code}` },
-                    { type: 'walk', cost: bestTransfer.walkTransferDist, description: 'Walk to transfer stop' },
+                    { type: 'walk', cost: bestTransfer.walkTransferDist, description: `Get off and walk to the ${bestTransfer.routeB.code} route` },
                     { type: 'ride', routeCode: bestTransfer.routeB.code, cost: bestTransfer.ride2Dist, description: `Ride ${bestTransfer.routeB.code}` },
                     { type: 'walk', cost: bestTransfer.walk2Dist, description: `Walk to ${destName}` },
                 ];
@@ -841,6 +693,8 @@ export default function PassengerRoutes() {
                 return;
             }
 
+            // The "no route" message is part of the directions view
+            setMode('directions');
             setNoRouteFound(true);
             setDirectionsLoading(false);
         } catch (err) {
@@ -879,7 +733,7 @@ export default function PassengerRoutes() {
             <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} translucent />
             <OfflineIndicator isOffline={isOffline} />
 
-            <TouchableOpacity style={styles.homeButton} onPress={goHome}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={mode === 'directions' ? 'Close directions' : 'Go to home'} style={styles.homeButton} onPress={goHome}>
                 <Feather name="home" size={24} color={COLORS.primary.main} />
             </TouchableOpacity>
 
@@ -916,7 +770,7 @@ export default function PassengerRoutes() {
             >
                 <View style={styles.sheetToggle}>
                     <View style={styles.toggleContent}>
-                        <TouchableOpacity onPress={toggleSheet} activeOpacity={0.7}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={snapIndex === 2 ? 'Collapse route list' : 'Expand route list'} accessibilityState={{ expanded: snapIndex === 2 }} onPress={toggleSheet} activeOpacity={0.7}>
                             <View style={styles.toggleIcon}>
                                 <Feather
                                     name={snapIndex === 2 ? "chevron-down" : "chevron-up"}
@@ -927,11 +781,11 @@ export default function PassengerRoutes() {
                         </TouchableOpacity>
                         <View style={styles.headerButtons}>
                             {mode === 'routes' && !isOffline && state.routes.length > 0 && (
-                                <TouchableOpacity style={styles.headerButton} onPress={onRefresh} disabled={state.refreshing}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh routes" accessibilityState={{ disabled: state.refreshing, busy: state.refreshing }} style={styles.headerButton} onPress={onRefresh} disabled={state.refreshing}>
                                     <Feather name="refresh-cw" size={20} color={state.refreshing ? COLORS.primary.main : COLORS.text.secondary} />
                                 </TouchableOpacity>
                             )}
-                            <TouchableOpacity style={styles.headerButton} onPress={centerOnUser} disabled={!state.userLocation}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Center map on my location" accessibilityState={{ disabled: !state.userLocation }} style={styles.headerButton} onPress={centerOnUser} disabled={!state.userLocation}>
                                 <Feather name="navigation" size={20} color={state.userLocation ? COLORS.text.secondary : COLORS.text.tertiary} />
                             </TouchableOpacity>
                         </View>

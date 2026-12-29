@@ -13,7 +13,7 @@ export default function OperatorAccount() {
             <Text style={{ fontSize: 24 }}>Field Operator Account</Text>
             <Text>Operator privileges enabled.</Text>
 
-            <Button title="Logout" onPress={signOut} />
+            <Button accessibilityLabel="Log out" title="Logout" onPress={signOut} />
         </View>
     );
 }
