@@ -89,6 +89,27 @@ export function useProfile(session) {
                 }
             }
 
+            // Finish a sign-up that had to wait for email confirmation: the account
+            // is registered, but its profile has no name yet or is still a guest's
+            const { email, is_anonymous: isAnonymous, user_metadata: metadata } = session.user;
+            const missingName = !data?.full_name && metadata?.full_name;
+            if (data && email && !isAnonymous && (missingName || data.is_guest)) {
+                const { data: finished, error: finishError } = await supabase
+                    .from('users')
+                    .update({
+                        email,
+                        full_name: data.full_name || metadata?.full_name || null,
+                        is_guest: false,
+                        upgraded_from_guest: data.is_guest || data.upgraded_from_guest,
+                        updated_at: new Date().toISOString(),
+                    })
+                    .eq('id', userId)
+                    .select()
+                    .single();
+                if (finishError) console.warn('Could not finish sign-up:', finishError);
+                else data = finished;
+            }
+
             // Another screen may have saved a newer profile while this was loading
             const newer = getCachedProfile(userId);
             if (!newer) setCachedProfile(userId, data);

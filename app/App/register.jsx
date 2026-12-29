@@ -144,6 +144,8 @@ export default function Register() {
 
         try {
             const credentials = { email: email.trim(), password };
+            // Kept with the account, so useProfile can save it if email confirmation interrupts this
+            const metadata = { full_name: fullName.trim() };
             const { data: { session: currentSession } } = await supabase.auth.getSession();
             let user = currentSession?.user ?? null;
             const wasGuest = !!user?.is_anonymous;
@@ -153,8 +155,8 @@ export default function Register() {
             //    is already registered here is retrying after step 2 failed.
             if (!user || wasGuest) {
                 const { data, error } = user
-                    ? await supabase.auth.updateUser(credentials)
-                    : await supabase.auth.signUp(credentials);
+                    ? await supabase.auth.updateUser({ ...credentials, data: metadata })
+                    : await supabase.auth.signUp({ ...credentials, options: { data: metadata } });
                 if (error) throw error;
                 user = data.user;
 
@@ -168,7 +170,7 @@ export default function Register() {
             // 2. Update the profile in the `users` table
             const updates = {
                 email: user.email || credentials.email,
-                full_name: fullName.trim(),
+                full_name: metadata.full_name,
                 is_guest: false,
                 updated_at: new Date().toISOString(),
             };

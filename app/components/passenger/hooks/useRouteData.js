@@ -4,7 +4,7 @@ import { getCurrentPositionAsync, requestForegroundPermissionsAsync, watchPositi
 import { supabase } from '../../../lib/supabase';
 import { useFocusEffect } from '@react-navigation/native';
 import NetInfo from '@react-native-community/netinfo';
-import { SCREEN_HEIGHT, DEFAULT_REGION, ROUTES_PAGE_SIZE } from '../constants';
+import { SCREEN_HEIGHT, DEFAULT_REGION, ROUTES_PAGE_SIZE, MAX_ROUTES_SHOWN } from '../constants';
 import {
     extractCoordinates,
     normalizeCoordinates,
@@ -303,7 +303,7 @@ export const useRouteData = () => {
 
             if (isMounted.current) {
                 dispatch({ type: 'SET_ROUTES', payload: transformedRoutes });
-                if (!initialRegionSetRef.current) setInitialMapRegion(transformedRoutes);
+                if (!initialRegionSetRef.current) setInitialMapRegion(transformedRoutes.slice(0, MAX_ROUTES_SHOWN));
                 if (showLoading) {
                     Animated.timing(fadeAnim, {
                         toValue: 1,

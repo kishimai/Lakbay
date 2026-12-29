@@ -19,7 +19,7 @@ import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Location from 'expo-location';
 
-import { COLORS, SCREEN_HEIGHT } from '../../components/passenger/constants';
+import { COLORS, SCREEN_HEIGHT, MAX_ROUTES_SHOWN } from '../../components/passenger/constants';
 import { useRouteData } from '../../components/passenger/hooks/useRouteData';
 import { findBestTrip, findPlaceName } from '../../components/passenger/directions';
 import { supabase } from '../../lib/supabase';
@@ -724,6 +724,8 @@ export default function PassengerRoutes() {
     }, [mode, exitDirectionsMode, navigation]);
 
     const memoizedRegion = useMemo(() => state.mapRegion, [state.mapRegion]);
+    // Most used first. Directions pick from the full list, so they can draw any route.
+    const shownRoutes = useMemo(() => state.routes.slice(0, MAX_ROUTES_SHOWN), [state.routes]);
     const shouldHideRoutes = useMemo(() => walkingPaths.length > 0, [walkingPaths]);
 
     if (state.loading) return <LoadingScreen />;
@@ -743,7 +745,7 @@ export default function PassengerRoutes() {
             )}
 
             <MapRoutes
-                routes={state.routes}
+                routes={shouldHideRoutes ? state.routes : shownRoutes}
                 pois={state.pois}
                 activeRoute={state.activeRoute}
                 directionsSegments={directionsSegments}
@@ -808,7 +810,7 @@ export default function PassengerRoutes() {
                                 <EmptyStateComponent isOffline={isOffline} onRetry={handleRetryConnection} />
                             ) : (
                                 <View>
-                                    {state.routes.map(route => (
+                                    {shownRoutes.map(route => (
                                         <RouteCard key={route.id} route={route} isActive={state.activeRoute === route.id} onPress={() => focusOnRoute(route)} />
                                     ))}
                                 </View>
