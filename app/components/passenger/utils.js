@@ -1,3 +1,25 @@
+// ---------- NAMES AND COLORS ----------
+// Works on rows from `routes` and from `get_nearby_routes`
+
+// "Porac to Angeles", or null for routes that were saved without a name
+export const getRouteName = (route) => {
+    let geometry = route.geometry;
+    if (typeof geometry === 'string') {
+        try { geometry = JSON.parse(geometry); } catch { return null; }
+    }
+    const name = geometry?.properties?.name;
+    return typeof name === 'string' && name.trim() ? name.trim().replace(/ To /g, ' to ') : null;
+};
+
+// The saved color, or one made from the code so a route always looks the same
+export const getRouteColor = (route) => {
+    if (/^#[0-9A-F]{6}$/i.test(route.route_color || '')) return route.route_color;
+    const code = route.route_code || 'DEFAULT';
+    let hash = 0;
+    for (let i = 0; i < code.length; i++) hash = code.charCodeAt(i) + ((hash << 5) - hash);
+    return '#' + [0, 8, 16].map(shift => ((hash >> shift) & 0xFF).toString(16).padStart(2, '0')).join('');
+};
+
 // ---------- COORDINATE PARSING ----------
 export const extractCoordinates = (geometry) => {
     if (!geometry) return [];

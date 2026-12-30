@@ -3,9 +3,11 @@ import {
     ActivityIndicator,
     Animated,
     FlatList,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
+    StatusBar,
     ScrollView,
     StyleSheet,
     Text,
@@ -13,9 +15,10 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router, useIsFocused } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, RADIUS, SHADOW, SPACE, TOUCH, TYPE } from './theme';
+import { CARD_SHADOW, COLORS, RADIUS, SHADOW, SPACE, TOUCH, TYPE, textOn } from './theme';
 
 const BUTTONS = {
     primary: { box: { backgroundColor: COLORS.primary, borderColor: COLORS.primary }, text: COLORS.text.onPrimary },
@@ -70,18 +73,132 @@ export const TextLink = ({ label, onPress, accessibilityLabel, disabled }) => (
     </TouchableOpacity>
 );
 
+// Fills the space above a blue header when the screen is pulled down
+export const HeaderOverscroll = () => <View style={styles.headerOverscroll} />;
+
+// How far the first card on a screen reaches up into the blue header
+export const HEADER_OVERLAP = 44;
+
+// Blue header. `overlap` leaves room for the first card, which needs `marginTop: -HEADER_OVERLAP`.
 /** @type {React.FC<any>} */
-export const ScreenHeader = ({ title, subtitle, onBack, right }) => {
+export const ScreenHeader = ({ title, subtitle, onBack, backLabel = 'Go back', right, overlap = true }) => {
     const insets = useSafeAreaInsets();
     return (
-        <View style={[styles.header, { paddingTop: insets.top + SPACE.lg }]}>
-            <View style={styles.headerRow}>
-                {onBack ? <IconButton icon="arrow-left" label="Go back" onPress={onBack} /> : <View />}
+        <View style={[styles.header, { paddingTop: insets.top + SPACE.md, paddingBottom: SPACE.xl + (overlap ? HEADER_OVERLAP : 0) }]}>
+            <ScreenStatusBar light />
+            <HeaderOverscroll />
+            {onBack && <HeaderBack label={backLabel} onPress={onBack} />}
+            <View style={[styles.headerText, !onBack && styles.headerTextAlone]}>
+                <Text style={styles.headerTitle} accessibilityRole="header">{title}</Text>
+                {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+            </View>
+            {right && <View style={styles.headerRight}>{right}</View>}
+        </View>
+    );
+};
+
+/** @type {React.FC<any>} */
+export const HeaderBack = ({ label = 'Go back', onPress }) => (
+    <IconButton icon="arrow-left" label={label} color={COLORS.text.onPrimary} onPress={onPress} style={styles.headerBack} />
+);
+
+// Tall blue header with the jeepney, for home and signing in. The next card needs `marginTop: -30`.
+/** @type {React.FC<any>} */
+export const JeepneyHeader = ({ title, subtitle, right }) => {
+    const insets = useSafeAreaInsets();
+    return (
+        <View style={[styles.jeepneyHeader, { paddingTop: insets.top + SPACE.lg }]}>
+            <HeaderOverscroll />
+            <View style={styles.jeepneyHeaderRow}>
+                <View style={styles.flex}>
+                    <Text style={styles.jeepneyTitle} accessibilityRole="header">{title}</Text>
+                    {subtitle ? <Text style={styles.jeepneySubtitle} accessibilityLiveRegion="polite">{subtitle}</Text> : null}
+                </View>
                 {right}
             </View>
-            <Text style={styles.headerTitle} accessibilityRole="header">{title}</Text>
-            {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+            <View style={styles.road} />
+            <Image source={require('../assets/images/jeepney.png')} style={styles.jeepney} accessible={false} />
         </View>
+    );
+};
+
+// Tabs stay open in the background, so only the one on screen may set the status bar
+/** @type {React.FC<any>} */
+export const ScreenStatusBar = ({ light = false }) => (
+    useIsFocused() ? <StatusBar barStyle={light ? 'light-content' : 'dark-content'} /> : null
+);
+
+/** @type {React.FC<any>} */
+export const Card = ({ children, style }) => <View style={[styles.card, style]}>{children}</View>;
+
+/** @type {React.FC<any>} */
+export const IconTile = ({ icon, color = COLORS.primary }) => (
+    <View style={[styles.iconTile, { backgroundColor: color }]}>
+        {icon === 'jeepney' || icon === 'walk'
+            ? <MaterialCommunityIcons name={icon} size={26} color={textOn(color)} />
+            : <Feather name={icon} size={20} color={textOn(color)} />}
+    </View>
+);
+
+// A map with rounded corners and a white frame
+/** @type {React.FC<any>} */
+export const MapCard = ({ children, style }) => (
+    <View style={[styles.mapCard, style]}>
+        <View style={styles.mapClip}>{children}</View>
+    </View>
+);
+
+// Numbers side by side: [{ value, label, color }]
+/** @type {React.FC<any>} */
+export const Stats = ({ items, style }) => (
+    <View style={[styles.stats, style]}>
+        {items.map(({ value, label, color }, index) => (
+            <View key={label} style={[styles.stat, index > 0 && styles.statLine]} accessible accessibilityLabel={`${value} ${label}`}>
+                <Text style={[styles.statValue, color && { color }]}>{value}</Text>
+                <Text style={styles.statLabel}>{label}</Text>
+            </View>
+        ))}
+    </View>
+);
+
+/** @type {React.FC<any>} */
+export const Shortcut = ({ icon, label, hint, onPress }) => (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} style={styles.shortcut} onPress={onPress} activeOpacity={0.7}>
+        <Feather name={icon} size={24} color={COLORS.primary} />
+        <Text style={styles.shortcutText}>{label}</Text>
+    </TouchableOpacity>
+);
+
+// One row of a Card. `tile` puts the icon on a colored square.
+/** @type {React.FC<any>} */
+export const CardRow = ({ icon, tile, title, subtitle, right, onPress, danger = false, busy = false, disabled = false, selected, last = false, accessibilityLabel, accessibilityHint }) => {
+    const color = danger ? COLORS.error : COLORS.text.primary;
+    const content = (
+        <>
+            {tile ? <IconTile icon={icon} color={tile} /> : icon && <Feather name={icon} size={20} color={danger ? COLORS.error : COLORS.primary} />}
+            <View style={styles.flex}>
+                <Text style={[styles.cardRowTitle, { color }]}>{title}</Text>
+                {subtitle ? <Text style={styles.cardRowSubtitle}>{subtitle}</Text> : null}
+            </View>
+            {right}
+            {busy ? <ActivityIndicator size="small" color={color} /> : onPress && <Feather name="chevron-right" size={20} color={COLORS.text.secondary} />}
+        </>
+    );
+    const style = [styles.cardRow, !last && styles.cardRowLine, selected && styles.cardRowSelected];
+    if (!onPress) return <View style={style}>{content}</View>;
+    return (
+        <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel || title}
+            accessibilityHint={accessibilityHint || (accessibilityLabel ? undefined : subtitle)}
+            accessibilityState={{ selected, busy, disabled: busy || disabled }}
+            style={style}
+            onPress={onPress}
+            disabled={busy || disabled}
+            activeOpacity={0.7}
+        >
+            {content}
+        </TouchableOpacity>
     );
 };
 
@@ -272,7 +389,7 @@ export const Loading = ({ text }) => (
     </View>
 );
 
-// Blue header over a white panel, shared by sign in, sign up and password reset
+// Jeepney header over a white card, shared by sign in, sign up and password reset
 /** @type {React.FC<any>} */
 export const AuthScreen = ({ title, subtitle, children }) => {
     const insets = useSafeAreaInsets();
@@ -284,14 +401,14 @@ export const AuthScreen = ({ title, subtitle, children }) => {
 
     return (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.auth}>
-            <ScrollView contentContainerStyle={styles.authScroll} keyboardShouldPersistTaps="handled" bounces={false}>
-                <View style={[styles.authTop, { paddingTop: insets.top + 56 }]}>
-                    <Text style={styles.authTitle} accessibilityRole="header">{title}</Text>
-                    <Text style={styles.authSubtitle} accessibilityLiveRegion="polite">{subtitle}</Text>
-                </View>
-                <View style={[styles.authPanel, { paddingBottom: insets.bottom + SPACE.xxl }]}>
-                    <Animated.View style={{ opacity: enter, transform: [{ translateY }] }}>{children}</Animated.View>
-                </View>
+            <ScreenStatusBar light />
+            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + SPACE.xxl }} keyboardShouldPersistTaps="handled">
+                <JeepneyHeader
+                    title={title}
+                    subtitle={subtitle}
+                    right={<IconButton icon="x" label="Close and go to home" onPress={() => router.replace('/home.passenger')} />}
+                />
+                <Animated.View style={[styles.authCard, { opacity: enter, transform: [{ translateY }] }]}>{children}</Animated.View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -300,17 +417,47 @@ export const AuthScreen = ({ title, subtitle, children }) => {
 const styles = StyleSheet.create({
     flex: { flex: 1 },
 
-    button: { minHeight: 52, borderRadius: RADIUS.md, borderWidth: 1, paddingHorizontal: SPACE.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
+    button: { minHeight: 54, borderRadius: RADIUS.lg, borderWidth: 1, paddingHorizontal: SPACE.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
     buttonOff: { opacity: 0.6 },
     buttonText: { ...TYPE.bodyStrong },
     iconButton: { width: TOUCH, height: TOUCH, borderRadius: RADIUS.full, backgroundColor: COLORS.primarySoft, alignItems: 'center', justifyContent: 'center' },
     iconButtonFloating: { backgroundColor: COLORS.background, ...SHADOW },
     link: { ...TYPE.label, color: COLORS.primary },
 
-    header: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
-    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.lg },
-    headerTitle: { ...TYPE.title, color: COLORS.text.primary },
-    headerSubtitle: { ...TYPE.body, color: COLORS.text.secondary, marginTop: SPACE.xs, lineHeight: 22 },
+    card: { borderRadius: 20, backgroundColor: COLORS.background, ...CARD_SHADOW },
+    cardRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 56, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+    cardRowLine: { borderBottomWidth: 1, borderBottomColor: COLORS.border },
+    cardRowSelected: { backgroundColor: COLORS.primarySoft },
+    cardRowTitle: { ...TYPE.bodyStrong },
+    cardRowSubtitle: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2 },
+    iconTile: { width: TOUCH, height: TOUCH, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+
+    headerOverscroll: { position: 'absolute', top: -600, left: 0, right: 0, height: 600, backgroundColor: COLORS.primary },
+    header: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.xs, paddingHorizontal: SPACE.md, backgroundColor: COLORS.primary },
+    headerBack: { backgroundColor: 'transparent' },
+    headerText: { flex: 1, paddingTop: 6, paddingHorizontal: SPACE.xs },
+    headerTextAlone: { paddingLeft: SPACE.sm },
+    headerRight: { paddingTop: 10, paddingRight: SPACE.sm },
+    headerTitle: { ...TYPE.title, fontSize: 24, lineHeight: 32, color: COLORS.text.onPrimary },
+    headerSubtitle: { ...TYPE.small, color: COLORS.text.onPrimary, marginTop: 2, lineHeight: 20 },
+
+    jeepneyHeader: { paddingHorizontal: SPACE.xl, paddingBottom: 124, backgroundColor: COLORS.primary },
+    jeepneyHeaderRow: { minHeight: 76, flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
+    jeepneyTitle: { ...TYPE.display, fontSize: 32, lineHeight: 38, color: COLORS.text.onPrimary },
+    jeepneySubtitle: { ...TYPE.body, color: COLORS.text.onPrimary, marginTop: SPACE.xs, marginBottom: SPACE.lg },
+    road: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40, backgroundColor: COLORS.primaryDark },
+    jeepney: { position: 'absolute', right: 0, bottom: 34, width: 210, height: 112 },
+
+    mapCard: { height: 240, borderRadius: 22, backgroundColor: COLORS.background, ...SHADOW },
+    mapClip: { flex: 1, margin: 4, borderRadius: 18, overflow: 'hidden' },
+    stats: { flexDirection: 'row', paddingVertical: SPACE.lg },
+    stat: { flex: 1, alignItems: 'center' },
+    statLine: { borderLeftWidth: 1, borderLeftColor: COLORS.border },
+    statValue: { ...TYPE.title, fontSize: 28, color: COLORS.text.primary },
+    statLabel: { ...TYPE.label, color: COLORS.text.secondary },
+    shortcut: { flex: 1, minHeight: 92, alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, borderRadius: 20, backgroundColor: COLORS.background, ...CARD_SHADOW },
+    shortcutText: { ...TYPE.label, color: COLORS.text.primary, textAlign: 'center' },
+
     sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.md },
     sectionTitle: { ...TYPE.heading, color: COLORS.text.primary },
 
@@ -335,12 +482,12 @@ const styles = StyleSheet.create({
     rowTitle: { ...TYPE.body, color: COLORS.text.primary },
     rowSubtitle: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2, textTransform: 'capitalize' },
 
-    chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: SPACE.lg, borderRadius: RADIUS.full, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface },
+    chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: SPACE.lg, borderRadius: RADIUS.full, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.background },
     chipSelected: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
     chipText: { ...TYPE.label, color: COLORS.text.secondary },
     chipTextSelected: { color: COLORS.text.onPrimary },
     badge: { paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderRadius: RADIUS.sm },
-    badgeText: { ...TYPE.caption, fontWeight: '600', textTransform: 'capitalize' },
+    badgeText: { ...TYPE.caption, textTransform: 'capitalize' },
     routeBadge: { minWidth: 52, alignItems: 'center', paddingHorizontal: SPACE.md, paddingVertical: 6, borderRadius: RADIUS.sm, backgroundColor: COLORS.primarySoft },
     routeBadgeText: { ...TYPE.bodyStrong, color: COLORS.primary },
 
@@ -352,10 +499,6 @@ const styles = StyleSheet.create({
     noticeText: { flex: 1, ...TYPE.small, color: COLORS.text.primary },
     loading: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: SPACE.lg, backgroundColor: COLORS.background },
 
-    auth: { flex: 1, backgroundColor: COLORS.primary },
-    authScroll: { flexGrow: 1 },
-    authTop: { paddingBottom: 48, paddingHorizontal: SPACE.xl, alignItems: 'center' },
-    authTitle: { ...TYPE.display, color: COLORS.text.onPrimary, textAlign: 'center' },
-    authSubtitle: { ...TYPE.body, color: COLORS.text.onPrimaryMuted, textAlign: 'center', marginTop: SPACE.sm },
-    authPanel: { flexGrow: 1, backgroundColor: COLORS.background, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingHorizontal: SPACE.xl, paddingTop: SPACE.xxl },
+    auth: { flex: 1, backgroundColor: COLORS.page },
+    authCard: { marginTop: -30, marginHorizontal: SPACE.xl, padding: SPACE.xl, borderRadius: 20, backgroundColor: COLORS.background, ...SHADOW },
 });

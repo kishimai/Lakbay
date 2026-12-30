@@ -3,7 +3,6 @@ import {
     View,
     Text,
     StyleSheet,
-    TouchableOpacity,
     ScrollView,
     Alert,
     Animated,
@@ -12,11 +11,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
 import { router, useFocusEffect } from "expo-router";
+import { Feather } from "@expo/vector-icons";
 import { useAuth } from '../../providers/AuthProvider';
 import { useProfile } from "../../lib/useProfile";
-import { Feather } from "@expo/vector-icons";
-import { Button, IconButton, Loading, Message, Notice, SectionHeader } from "../../components/ui";
-import { COLORS, RADIUS, SPACE, TYPE } from "../../components/theme";
+import { Button, Card, CardRow, HeaderBack, HeaderOverscroll, Loading, Message, Notice, ScreenStatusBar, SectionHeader, Stats } from "../../components/ui";
+import { COLORS, SHADOW, SPACE, TYPE } from "../../components/theme";
 
 // Helper to format relative time
 const timeAgo = (timestamp) => {
@@ -37,7 +36,6 @@ export default function PassengerAccount() {
     const { session } = useAuth();
     const { profile, loading: profileLoading, refresh: refreshProfile } = useProfile(session);
     const isGuest = !session || profile?.is_guest;
-    const insets = useSafeAreaInsets();
 
     // State for passenger-specific data
     const [passengerData, setPassengerData] = useState(null);
@@ -157,35 +155,18 @@ export default function PassengerAccount() {
 
     const enter = { opacity: fadeAnim, transform: [{ translateY: slideAnim }] };
     const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} tintColor={COLORS.primary} />;
-    const padding = { paddingTop: insets.top + SPACE.lg, paddingBottom: insets.bottom + SPACE.xxl };
 
     // --- Guest View ---
     if (isGuest) {
         return (
-            <View style={styles.container}>
-                <ScrollView contentContainerStyle={[styles.guestScroll, padding]} showsVerticalScrollIndicator={false} refreshControl={refreshControl}>
-                    <Animated.View style={[styles.guestContent, enter]}>
-                        <View style={styles.guestIcon}>
-                            <Feather name="user" size={32} color={COLORS.primary} />
-                        </View>
-                        <Text style={styles.guestTitle} accessibilityRole="header">Welcome to Lakbay</Text>
-                        <Text style={styles.guestSubtitle}>
-                            Sign in to suggest routes and places for your community.
-                        </Text>
-                        <Button label="Sign in" onPress={() => router.push("/login")} style={styles.guestButton} />
-                        <Button label="Create account" variant="secondary" onPress={() => router.push("/register")} style={styles.guestButton} />
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="Back to home"
-                            style={styles.backLink}
-                            onPress={() => router.push("/home.passenger")}
-                        >
-                            <Feather name="chevron-left" size={16} color={COLORS.text.secondary} />
-                            <Text style={styles.backLinkText}>Back to home</Text>
-                        </TouchableOpacity>
-                    </Animated.View>
-                </ScrollView>
-            </View>
+            <AccountScreen title="Your account" subtitle="You're browsing as a guest" icon="user" enter={enter} refreshControl={refreshControl}>
+                <Card style={styles.guestCard}>
+                    <Text style={styles.guestTitle} accessibilityRole="header">Help map your community</Text>
+                    <Text style={styles.guestText}>Sign in to suggest routes and places, and to earn points for your trips.</Text>
+                    <Button label="Sign in" onPress={() => router.push("/login")} />
+                    <Button label="Create account" variant="secondary" onPress={() => router.push("/register")} />
+                </Card>
+            </AccountScreen>
         );
     }
 
@@ -202,117 +183,92 @@ export default function PassengerAccount() {
         : { icon: 'user-plus', title: 'Become a contributor', subtitle: 'Help map routes and places for your community', path: '/contributor-application' };
 
     return (
-        <View style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={padding} refreshControl={refreshControl}>
-                <Animated.View style={[styles.content, enter]}>
-                    {/* Profile */}
-                    <View style={styles.profileRow}>
-                        <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>
-                                {profile?.full_name ? profile.full_name.charAt(0).toUpperCase() : 'G'}
-                            </Text>
-                        </View>
-                        <View style={styles.flex}>
-                            <Text style={styles.userName}>{profile?.full_name || 'Guest User'}</Text>
-                            <Text style={styles.userEmail}>{profile?.email || 'No email'}</Text>
-                        </View>
-                        <IconButton icon="home" label="Go to home" onPress={() => router.push("/home.passenger")} />
-                    </View>
+        <AccountScreen
+            title={profile?.full_name || 'Guest User'}
+            subtitle={profile?.email || 'No email'}
+            initial={(profile?.full_name || 'G').charAt(0).toUpperCase()}
+            enter={enter}
+            refreshControl={refreshControl}
+        >
+            <Card style={styles.stats}>
+                <Stats items={[{ value: stats.points, label: 'Points' }, { value: stats.trips, label: 'Trips' }]} />
+            </Card>
 
-                    <View style={styles.statsRow}>
-                        <StatCard icon="star" value={stats.points} label="Points" />
-                        <StatCard icon="navigation" value={stats.trips} label="Trips" />
-                    </View>
+            {error && <View style={styles.notice}><Notice text="Couldn't load your latest trip data." action="Try again" onAction={onRefresh} /></View>}
 
-                    {error && <Notice text="Couldn't load your latest trip data." action="Try again" onAction={onRefresh} />}
-
-                    {/* Contributor */}
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={contributor.title}
-                        accessibilityHint={contributor.subtitle}
-                        style={styles.contributorCard}
-                        onPress={() => router.push(contributor.path)}
-                        activeOpacity={0.8}
-                    >
-                        <Feather name={contributor.icon} size={24} color={COLORS.primary} />
-                        <View style={styles.flex}>
-                            <Text style={styles.cardTitle}>{contributor.title}</Text>
-                            <Text style={styles.cardSubtitle}>{contributor.subtitle}</Text>
-                        </View>
-                        <Feather name="chevron-right" size={20} color={COLORS.primary} />
-                    </TouchableOpacity>
-
-                    <SectionHeader title="Recent trips" />
-                    {recentTrips.length === 0 ? (
-                        <Message
-                            icon="navigation"
-                            text={error ? 'Trips unavailable' : 'No trips yet. Find a destination and tap Go to start one.'}
+            <SectionHeader title="Recent trips" />
+            <Card style={styles.section}>
+                {recentTrips.length === 0 ? (
+                    <Message
+                        icon="navigation"
+                        text={error ? 'Trips unavailable' : 'No trips yet. Find a destination and tap Start trip.'}
+                    />
+                ) : (
+                    recentTrips.map((trip, index) => (
+                        <CardRow
+                            key={trip.id}
+                            title={trip.destination_name}
+                            subtitle={timeAgo(trip.ended_at)}
+                            right={<Text style={styles.tripPoints}>+{trip.points_awarded} points</Text>}
+                            last={index === recentTrips.length - 1}
                         />
-                    ) : (
-                        recentTrips.map((trip) => (
-                            <View key={trip.id} style={styles.tripRow}>
-                                <Feather name="navigation" size={20} color={COLORS.primary} />
-                                <View style={styles.flex}>
-                                    <Text style={styles.cardTitle}>{trip.destination_name}</Text>
-                                    <Text style={styles.cardSubtitle}>{timeAgo(trip.ended_at)}</Text>
-                                </View>
-                                <Text style={styles.tripPoints}>+{trip.points_awarded} points</Text>
-                            </View>
-                        ))
-                    )}
+                    ))
+                )}
+            </Card>
 
-                    <Button label="Sign out" icon="log-out" variant="secondary" onPress={handleSignOut} style={styles.signOut} disabled={deleting} />
-                    <Button label="Delete account" variant="danger" onPress={handleDeleteAccount} busy={deleting} style={styles.deleteAccount} />
-                    <Text style={styles.version}>Lakbay v1.0</Text>
-                </Animated.View>
-            </ScrollView>
-        </View>
+            <Card style={styles.section}>
+                <CardRow icon={contributor.icon} title={contributor.title} subtitle={contributor.subtitle} onPress={() => router.push(contributor.path)} />
+                <CardRow icon="log-out" title="Sign out" onPress={handleSignOut} disabled={deleting} />
+                <CardRow icon="trash-2" title="Delete account" danger onPress={handleDeleteAccount} busy={deleting} last />
+            </Card>
+            <Text style={styles.version}>Lakbay v1.0</Text>
+        </AccountScreen>
     );
 }
 
 // --- Subcomponents ---
 
-const StatCard = ({ icon, value, label }) => (
-    <View style={styles.statCard}>
-        <Feather name={icon} size={20} color={COLORS.primary} />
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-    </View>
-);
+// Blue header with the person's name, and cards that overlap it
+const AccountScreen = ({ title, subtitle, initial, enter, refreshControl, children }) => {
+    const insets = useSafeAreaInsets();
+    return (
+        <View style={styles.container}>
+            <ScreenStatusBar light />
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + SPACE.xxl }} refreshControl={refreshControl}>
+                <View style={[styles.header, { paddingTop: insets.top + SPACE.lg }]}>
+                    <HeaderOverscroll />
+                    <HeaderBack label="Back to home" onPress={() => router.navigate('/home.passenger')} />
+                    <View style={styles.avatar}>
+                        {initial ? <Text style={styles.avatarText}>{initial}</Text> : <Feather name="user" size={28} color={COLORS.primary} />}
+                    </View>
+                    <View style={styles.flex}>
+                        <Text style={styles.userName} accessibilityRole="header">{title}</Text>
+                        <Text style={styles.userEmail} numberOfLines={1}>{subtitle}</Text>
+                    </View>
+                </View>
+                <Animated.View style={[styles.content, enter]}>{children}</Animated.View>
+            </ScrollView>
+        </View>
+    );
+};
 
 const styles = StyleSheet.create({
     flex: { flex: 1 },
-    container: { flex: 1, backgroundColor: COLORS.background },
-    content: { paddingHorizontal: SPACE.xl },
+    container: { flex: 1, backgroundColor: COLORS.page },
+    header: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingLeft: SPACE.md, paddingRight: SPACE.xl, paddingBottom: 86, backgroundColor: COLORS.primary },
+    avatar: { width: 56, height: 56, borderRadius: 18, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
+    avatarText: { ...TYPE.title, fontSize: 24, color: COLORS.primary },
+    userName: { ...TYPE.title, fontSize: 22, color: COLORS.text.onPrimary },
+    userEmail: { ...TYPE.small, color: COLORS.text.onPrimary, marginTop: 2 },
+    content: { paddingHorizontal: SPACE.xl, marginTop: -54 },
 
-    guestScroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: SPACE.xl },
-    guestContent: { alignItems: 'center' },
-    guestIcon: { width: 72, height: 72, borderRadius: RADIUS.full, backgroundColor: COLORS.primarySoft, justifyContent: 'center', alignItems: 'center', marginBottom: SPACE.xl },
-    guestTitle: { ...TYPE.title, color: COLORS.text.primary, textAlign: 'center', marginBottom: SPACE.sm },
-    guestSubtitle: { ...TYPE.body, color: COLORS.text.secondary, textAlign: 'center', lineHeight: 24, maxWidth: 300, marginBottom: SPACE.xxl },
-    guestButton: { width: '100%', marginBottom: SPACE.md },
-    backLink: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 44 },
-    backLinkText: { ...TYPE.small, color: COLORS.text.secondary },
+    guestCard: { padding: SPACE.xl, gap: SPACE.md, ...SHADOW },
+    guestTitle: { ...TYPE.heading, color: COLORS.text.primary },
+    guestText: { ...TYPE.body, color: COLORS.text.secondary, lineHeight: 24, marginBottom: SPACE.sm },
 
-    profileRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, marginBottom: SPACE.xl },
-    avatar: { width: 56, height: 56, borderRadius: RADIUS.full, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center' },
-    avatarText: { ...TYPE.title, fontSize: 24, color: COLORS.text.onPrimary },
-    userName: { ...TYPE.heading, color: COLORS.text.primary },
-    userEmail: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2 },
-
-    statsRow: { flexDirection: 'row', gap: SPACE.md, marginBottom: SPACE.lg },
-    statCard: { flex: 1, alignItems: 'center', gap: SPACE.xs, paddingVertical: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface },
-    statValue: { ...TYPE.heading, fontSize: 20, color: COLORS.text.primary },
-    statLabel: { ...TYPE.caption, color: COLORS.text.secondary },
-
-    contributorCard: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, marginVertical: SPACE.lg, padding: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.primarySoft },
-    cardTitle: { ...TYPE.bodyStrong, color: COLORS.text.primary },
-    cardSubtitle: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2 },
-    tripRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, paddingVertical: SPACE.md, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-
+    stats: { marginBottom: SPACE.xl, ...SHADOW },
+    notice: { marginBottom: SPACE.xl },
+    section: { marginBottom: SPACE.xl },
     tripPoints: { ...TYPE.label, color: COLORS.primary },
-    signOut: { marginTop: SPACE.xxl },
-    deleteAccount: { marginTop: SPACE.md },
-    version: { ...TYPE.caption, color: COLORS.text.secondary, textAlign: 'center', marginTop: SPACE.lg },
+    version: { ...TYPE.caption, color: COLORS.text.secondary, textAlign: 'center' },
 });

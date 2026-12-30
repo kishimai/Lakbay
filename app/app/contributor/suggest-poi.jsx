@@ -5,8 +5,8 @@ import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import MapView, { Marker } from 'react-native-maps';
-import { Button, Chip, Field, Loading, Message, PickerField, ScreenHeader, TextField } from '../../components/ui';
-import { COLORS, RADIUS, SPACE } from '../../components/theme';
+import { Button, Card, Chip, Field, HEADER_OVERLAP, Loading, MapCard, Message, PickerField, ScreenHeader, TextField } from '../../components/ui';
+import { COLORS, SPACE } from '../../components/theme';
 
 const POI_TYPES = ['terminal', 'stop', 'landmark', 'hub'];
 
@@ -111,7 +111,7 @@ export default function SuggestPOI() {
         return (
             <View style={styles.container}>
                 <ScreenHeader title="Suggest a place" onBack={() => router.back()} />
-                <Message error icon="map-pin" text={locationError} action="Try again" onAction={findLocation} />
+                <View style={styles.content}><Card><Message error icon="map-pin" text={locationError} action="Try again" onAction={findLocation} /></Card></View>
             </View>
         );
     }
@@ -123,8 +123,8 @@ export default function SuggestPOI() {
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <ScreenHeader title="Suggest a place" subtitle="Tap the map or drag the pin to set the location" onBack={() => router.back()} />
 
-                <View style={styles.form}>
-                    <View style={styles.mapContainer}>
+                <View style={styles.content}>
+                    <MapCard>
                         <MapView
                             style={styles.flex}
                             initialRegion={{
@@ -137,25 +137,27 @@ export default function SuggestPOI() {
                         >
                             <Marker coordinate={location} draggable onDragEnd={(e) => setLocation(e.nativeEvent.coordinate)} />
                         </MapView>
-                    </View>
+                    </MapCard>
 
-                    <PickerField label="Region *" name="Region" placeholder="Select a region" options={regions} value={selectedRegion} onChange={setSelectedRegion} error={errors.region} />
-                    <TextField label="Name *" accessibilityLabel="Name, required" value={form.name} onChangeText={(text) => setForm({ ...form, name: text })} placeholder="e.g., City Hall" error={errors.name} />
-                    <Field label="Type *" error={errors.type}>
-                        <View style={styles.types}>
-                            {POI_TYPES.map((type) => (
-                                <Chip
-                                    key={type}
-                                    label={type.charAt(0).toUpperCase() + type.slice(1)}
-                                    accessibilityLabel={`Type, ${type}`}
-                                    selected={form.type === type}
-                                    onPress={() => setForm({ ...form, type })}
-                                />
-                            ))}
-                        </View>
-                    </Field>
-                    <TextField label="Description (optional)" accessibilityLabel="Description, optional" value={form.description} onChangeText={(text) => setForm({ ...form, description: text })} placeholder="Any additional info" multiline />
-                    <Button label="Submit suggestion" onPress={handleSubmit} busy={loading} />
+                    <Card style={styles.form}>
+                        <PickerField label="Region *" name="Region" placeholder="Select a region" options={regions} value={selectedRegion} onChange={setSelectedRegion} error={errors.region} />
+                        <TextField label="Name *" accessibilityLabel="Name, required" value={form.name} onChangeText={(text) => setForm({ ...form, name: text })} placeholder="e.g., City Hall" error={errors.name} />
+                        <Field label="Type *" error={errors.type}>
+                            <View style={styles.types}>
+                                {POI_TYPES.map((type) => (
+                                    <Chip
+                                        key={type}
+                                        label={type.charAt(0).toUpperCase() + type.slice(1)}
+                                        accessibilityLabel={`Type, ${type}`}
+                                        selected={form.type === type}
+                                        onPress={() => setForm({ ...form, type })}
+                                    />
+                                ))}
+                            </View>
+                        </Field>
+                        <TextField label="Description (optional)" accessibilityLabel="Description, optional" value={form.description} onChangeText={(text) => setForm({ ...form, description: text })} placeholder="Any additional info" multiline />
+                        <Button label="Submit suggestion" onPress={handleSubmit} busy={loading} />
+                    </Card>
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>
@@ -164,9 +166,9 @@ export default function SuggestPOI() {
 
 const styles = StyleSheet.create({
     flex: { flex: 1 },
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     scroll: { paddingBottom: SPACE.xxl * 2 },
-    form: { paddingHorizontal: SPACE.xl },
-    mapContainer: { height: 240, borderRadius: RADIUS.lg, overflow: 'hidden', marginBottom: SPACE.xl },
+    content: { marginTop: -HEADER_OVERLAP, paddingHorizontal: SPACE.xl, gap: SPACE.lg },
+    form: { padding: SPACE.xl },
     types: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
 });

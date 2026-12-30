@@ -5,7 +5,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import MapView, { Polyline } from 'react-native-maps';
-import { Button, Chip, IconButton, PickerField, ScreenHeader, TextField } from '../../components/ui';
+import { Button, Card, Chip, HEADER_OVERLAP, IconButton, MapCard, PickerField, ScreenHeader, Stats, TextField } from '../../components/ui';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
 
 // Haversine distance helper
@@ -247,7 +247,7 @@ export default function SuggestRoute() {
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <ScreenHeader title="Suggest a route" subtitle="Record your ride to add a new route or correct an existing one" onBack={() => router.back()} />
 
-                <View style={styles.form}>
+                <Card style={styles.form}>
                     <View style={styles.modes}>
                         <Chip label="New route" selected={mode === 'new'} onPress={() => setMode('new')} />
                         <Chip label="Edit route" selected={mode === 'edit'} onPress={() => setMode('edit')} />
@@ -282,7 +282,7 @@ export default function SuggestRoute() {
                     />
 
                     {recordedPoints.length > 0 && (
-                        <View style={styles.mapContainer}>
+                        <MapCard style={styles.map}>
                             <MapView
                                 style={styles.flex}
                                 initialRegion={{
@@ -294,15 +294,18 @@ export default function SuggestRoute() {
                             >
                                 <Polyline coordinates={recordedPoints} strokeColor={COLORS.primary} strokeWidth={4} />
                             </MapView>
-                        </View>
+                        </MapCard>
                     )}
 
                     <View style={styles.panel}>
-                        <View style={styles.statsRow}>
-                            <Stat value={formatTime(elapsedTime)} label="Time" />
-                            <Stat value={formatDistance(distance)} label="Distance" />
-                            <Stat value={recordedPoints.length} label="Points" />
-                        </View>
+                        <Stats
+                            items={[
+                                { value: formatTime(elapsedTime), label: 'Time' },
+                                { value: formatDistance(distance), label: 'Distance' },
+                                { value: recordedPoints.length, label: 'Points' },
+                            ]}
+                            style={styles.stats}
+                        />
                         <View style={styles.recordingButtons}>
                             {recording
                                 ? <Button label="Stop recording" icon="square" variant="danger" onPress={stopRecording} style={styles.flex} />
@@ -315,31 +318,21 @@ export default function SuggestRoute() {
                     </View>
 
                     <Button label="Submit suggestion" onPress={handleSubmit} busy={isSubmitting} disabled={missingDetails} />
-                </View>
+                </Card>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
-const Stat = ({ value, label }) => (
-    <View style={styles.stat}>
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-    </View>
-);
-
 const styles = StyleSheet.create({
     flex: { flex: 1 },
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     scroll: { paddingBottom: SPACE.xxl * 2 },
-    form: { paddingHorizontal: SPACE.xl },
+    form: { marginTop: -HEADER_OVERLAP, marginHorizontal: SPACE.xl, padding: SPACE.xl },
     modes: { flexDirection: 'row', gap: SPACE.sm, marginBottom: SPACE.xl },
-    mapContainer: { height: 240, borderRadius: RADIUS.lg, overflow: 'hidden', marginBottom: SPACE.xl },
+    map: { marginBottom: SPACE.xl },
     panel: { padding: SPACE.lg, marginBottom: SPACE.xl, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface },
-    statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: SPACE.lg },
-    stat: { alignItems: 'center' },
-    statValue: { ...TYPE.heading, fontSize: 20, color: COLORS.text.primary },
-    statLabel: { ...TYPE.caption, color: COLORS.text.secondary, marginTop: SPACE.xs },
+    stats: { paddingTop: 0 },
     recordingButtons: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
     errorText: { ...TYPE.small, color: COLORS.error, marginTop: SPACE.sm },
 });

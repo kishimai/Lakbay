@@ -4,8 +4,6 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    TouchableOpacity,
-    StatusBar,
     Platform,
     RefreshControl,
     Alert,
@@ -16,12 +14,12 @@ import {
 } from 'react-native';
 import MapView, { Polyline, Marker } from 'react-native-maps';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { router, useNavigation, useRoute } from 'expo-router';
+import { router, useRoute } from 'expo-router';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DEFAULT_REGION, SCREEN_HEIGHT, MAX_ROUTES_SHOWN } from '../../components/passenger/constants';
-import { Button, IconButton, Message, Notice, RouteBadge } from '../../components/ui';
+import { Button, Card, CardRow, HeaderBack, IconButton, IconTile, Message, Notice, ScreenStatusBar } from '../../components/ui';
 import { COLORS, PLACE_COLORS, RADIUS, SHADOW, SPACE, TYPE } from '../../components/theme';
 import { useRouteData } from '../../components/passenger/hooks/useRouteData';
 import { isShortTrip, useTrip } from '../../components/passenger/hooks/useTrip';
@@ -106,20 +104,23 @@ const OfflineIndicator = React.memo(({ isOffline, top }) => {
 
 const ROUTE_SOURCES = { community: 'Community', field: 'Field mapped' };
 
-const RouteCard = React.memo(({ route, isActive, onPress }) => {
-    const name = route.region || 'Jeepney route';
-    const time = route.estimatedTime ? `Est. ${route.estimatedTime} end to end` : 'Travel time unavailable';
+const RouteCard = React.memo(({ route, isActive, onPress, last }) => {
+    const time = route.estimatedTime ? `about ${route.estimatedTime}` : 'travel time unknown';
     const source = ROUTE_SOURCES[route.originType];
 
     return (
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Route ${route.code}, ${name}, ${time}`} accessibilityHint="Shows this route on the map" accessibilityState={{ selected: isActive }} style={[styles.routeCard, isActive && styles.routeCardActive]} onPress={onPress} activeOpacity={0.7}>
-            <RouteBadge code={route.code} />
-            <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{name}</Text>
-                <Text style={styles.rowText}>{time}</Text>
-            </View>
-            {source && <Text style={styles.routeSource}>{source}</Text>}
-        </TouchableOpacity>
+        <CardRow
+            icon="jeepney"
+            tile={route.route_color}
+            title={route.name || `Route ${route.code}`}
+            subtitle={[route.name ? route.code : route.region, time].filter(Boolean).join(', ')}
+            right={source && <Text style={styles.routeSource}>{source}</Text>}
+            accessibilityLabel={[`Route ${route.code}`, route.name || route.region, time].filter(Boolean).join(', ')}
+            accessibilityHint="Shows this route on the map"
+            selected={isActive}
+            onPress={onPress}
+            last={last}
+        />
     );
 });
 
@@ -138,6 +139,7 @@ const MapRoutes = React.memo(({
                                   hideRoutes = false,
                                   markerOpacity,
                                   hidePois = false,
+                                  bottomPadding,
                                   onRegionChangeComplete
                               }) => {
 
@@ -253,7 +255,7 @@ const MapRoutes = React.memo(({
             showsPointsOfInterest={false}
             showsIndoors={false}
             region={region}
-            mapPadding={{ top: 20, right: 20, bottom: 0.2 * SCREEN_HEIGHT, left: 20 }}
+            mapPadding={{ top: 20, right: 20, bottom: bottomPadding, left: 20 }}
             minZoomLevel={10}
             maxZoomLevel={18}
             rotateEnabled={false}
@@ -277,123 +279,72 @@ const MapRoutes = React.memo(({
                     />
                 );
             })}
+            {walkingCircles}
             {poiMarkers}
             {userLocation && (
-                <Marker coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }} zIndex={15}>
+                <Marker coordinate={userLocation} anchor={{ x: 0.5, y: 0.5 }} zIndex={25}>
                     <RNAnimated.View style={[styles.userLocationMarker, { opacity: markerOpacity }]}>
                         <View style={styles.userLocationInner} />
                     </RNAnimated.View>
                 </Marker>
             )}
             {selectedLocation && (
-                <Marker coordinate={selectedLocation} anchor={{ x: 0.5, y: 0.5 }} zIndex={15}>
+                <Marker coordinate={selectedLocation} anchor={{ x: 0.5, y: 0.5 }} zIndex={25}>
                     <RNAnimated.View style={[styles.poiMarker, { backgroundColor: COLORS.error, opacity: markerOpacity }]}>
                         <MaterialIcons name="place" size={16} color={COLORS.text.onPrimary} />
                     </RNAnimated.View>
                 </Marker>
             )}
-            {walkingCircles}
         </MapView>
     );
 });
 
-const DirectionsHeader = React.memo(({ top, onBack, startText, endText, onGo, isLoading, canGo }) => (
-    <View style={[styles.directionsHeader, { top }]}>
-        <IconButton icon="arrow-left" label="Close directions" floating onPress={onBack} />
-        <View style={styles.directionsCard}>
-            <View style={styles.flex}>
-                <View style={styles.location}>
-                    <MaterialIcons name="my-location" size={16} color={COLORS.primary} />
-                    <Text style={styles.locationText} numberOfLines={1}>{startText || 'Current location'}</Text>
-                </View>
-                <View style={styles.location}>
-                    <MaterialIcons name="place" size={16} color={COLORS.error} />
-                    <Text style={styles.locationText} numberOfLines={1}>{endText || 'Destination'}</Text>
-                </View>
-            </View>
-            <Button label="Go" onPress={onGo} busy={isLoading} disabled={!canGo} style={styles.goButton} />
-        </View>
-    </View>
-));
-
-const TripHeader = React.memo(({ top, trip, backIcon, backLabel, onBack, onFinish, onCancel, busy }) => (
-    <View style={[styles.directionsHeader, { top }]}>
-        <IconButton icon={backIcon} label={backLabel} floating onPress={onBack} />
-        <View style={[styles.directionsCard, styles.tripCard]}>
-            <View>
-                <Text style={styles.rowTitle} numberOfLines={1}>Trip to {trip.destination_name}</Text>
-                <Text style={styles.rowText}>
-                    Started at {new Date(trip.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                </Text>
-            </View>
-            <View style={styles.tripActions}>
-                <Button label="Cancel" accessibilityLabel="Cancel trip" variant="secondary" onPress={onCancel} disabled={busy} style={styles.tripButton} />
-                <Button label="Finish trip" onPress={onFinish} busy={busy} style={styles.tripButton} />
-            </View>
-        </View>
-    </View>
-));
-
-const DirectionStep = React.memo(({ step, index, isLast }) => {
-    const distance = step.cost;
-    const walkDuration = Math.round(distance / 80);
-    const rideDuration = Math.round(step.cost / 250);
-
-    let icon, backgroundColor;
-    if (step.type === 'walk') {
-        icon = <MaterialIcons name="directions-walk" size={20} color={COLORS.primary} />;
-        backgroundColor = COLORS.primarySoft;
-    } else if (step.type === 'ride') {
-        icon = <MaterialIcons name="directions-bus" size={20} color={COLORS.text.onPrimary} />;
-        backgroundColor = COLORS.primary;
-    } else {
-        icon = <MaterialIcons name="place" size={20} color={COLORS.text.onPrimary} />;
-        backgroundColor = COLORS.success;
-    }
-
+const DirectionsHeader = React.memo(({ title, subtitle, onBack }) => {
+    const insets = useSafeAreaInsets();
     return (
-        <View style={styles.stepContainer}>
-            {!isLast && <View style={styles.timelineLine} />}
-            <View style={styles.stepRow}>
-                <View style={[styles.stepIconContainer, { backgroundColor }]}>{icon}</View>
-                <View style={styles.stepContent}>
-                    <View style={styles.stepHeader}>
-                        <Text style={styles.rowTitle}>{step.description}</Text>
-                        {step.type !== 'alight' && (
-                            <Text style={styles.stepDuration}>
-                                {step.type === 'walk' ? walkDuration : rideDuration} min
-                            </Text>
-                        )}
-                    </View>
-                    <View style={styles.stepDetails}>
-                        {step.type === 'walk' && (
-                            <View style={styles.stepDetailItem}>
-                                <Feather name="map-pin" size={14} color={COLORS.iconMuted} />
-                                <Text style={styles.stepDetailText}>{Math.round(distance)} m</Text>
-                            </View>
-                        )}
-                        {step.type === 'ride' && step.routeCode && (
-                            <View style={styles.stepDetailItem}>
-                                <MaterialIcons name="directions-bus" size={14} color={COLORS.iconMuted} />
-                                <Text style={styles.stepDetailText}>{step.routeCode}</Text>
-                            </View>
-                        )}
-                        {step.type === 'alight' && step.stopName && (
-                            <View style={styles.stepDetailItem}>
-                                <MaterialIcons name="location-on" size={14} color={COLORS.iconMuted} />
-                                <Text style={styles.stepDetailText}>{step.stopName}</Text>
-                            </View>
-                        )}
-                    </View>
-                </View>
+        <View style={[styles.directionsHeader, { paddingTop: insets.top + SPACE.sm }]}>
+            <HeaderBack label="Close directions" onPress={onBack} />
+            <View style={styles.flex}>
+                <Text style={styles.directionsTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
+                <Text style={styles.directionsSubtitle} numberOfLines={1}>{subtitle}</Text>
             </View>
+        </View>
+    );
+});
+
+const goHome = () => router.navigate('/home.passenger');
+
+const startedAt = (trip) => `Started at ${new Date(trip.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+
+const TripActions = React.memo(({ onFinish, onCancel, busy }) => (
+    <View style={styles.tripActions}>
+        <Button label="Cancel" accessibilityLabel="Cancel trip" variant="secondary" onPress={onCancel} disabled={busy} style={styles.flex} />
+        <Button label="Finish trip" onPress={onFinish} busy={busy} style={styles.finishButton} />
+    </View>
+));
+
+// Walking about 80 m a minute, riding about 250 m a minute
+const stepMinutes = (step) => step.type === 'alight' ? 0 : Math.max(1, Math.round(step.cost / (step.type === 'walk' ? 80 : 250)));
+
+const STEP_ICONS = { walk: 'walk', ride: 'jeepney', alight: 'map-pin' };
+
+const DirectionStep = React.memo(({ step }) => {
+    const minutes = stepMinutes(step);
+    const detail = step.type === 'walk' ? `${Math.round(step.cost)} m` : step.routeName;
+    return (
+        <View style={styles.step}>
+            <IconTile icon={STEP_ICONS[step.type]} color={step.color || COLORS.primary} />
+            <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{step.description}</Text>
+                {detail ? <Text style={styles.rowText}>{detail}</Text> : null}
+            </View>
+            {minutes > 0 && <Text style={styles.stepDuration}>{minutes} min</Text>}
         </View>
     );
 });
 
 // ---------- MAIN COMPONENT ----------
 export default function PassengerRoutes() {
-    const navigation = useNavigation();
     const route = useRoute();
     const {
         state,
@@ -408,7 +359,6 @@ export default function PassengerRoutes() {
     const { session } = useAuth();
     const { trip, busy: tripBusy, startTrip, finishTrip, cancelTrip } = useTrip(session);
     const [mode, setMode] = useState('routes');
-    const [startText, setStartText] = useState('');
     const [endText, setEndText] = useState('');
     const [walkingPaths, setWalkingPaths] = useState([]);
     const [steps, setSteps] = useState([]);
@@ -420,6 +370,7 @@ export default function PassengerRoutes() {
     const [pendingRouteId, setPendingRouteId] = useState(null);
     const insets = useSafeAreaInsets();
     const floatingTop = insets.top + SPACE.md;
+    const isDirections = mode === 'directions';
     const [directionsSegments, setDirectionsSegments] = useState([]);
 
     const [markerOpacity] = useState(new RNAnimated.Value(1));
@@ -581,7 +532,6 @@ export default function PassengerRoutes() {
             const destName = poiData.name || 'Destination';
             setSelectedLocation({ ...destCoord, name: destName });
             setEndText(destName);
-            setStartText('Current location');
 
             const trip = findBestTrip(state.routes, userCoord, destCoord);
 
@@ -610,8 +560,8 @@ export default function PassengerRoutes() {
                 const alightAt = findPlaceName(alightingStop, poisRef.current);
                 const steps = [
                     { type: 'walk', cost: walkToDist, description: `Walk to ${boardAt || `the ${routeCode} route`}` },
-                    { type: 'ride', routeCode, cost: rideDist, description: `Ride ${routeCode}` },
-                    { type: 'alight', description: `Get off at ${alightAt || `the closest point to ${destName}`}`, stopName: alightAt },
+                    { type: 'ride', routeName: bestSingle.route.name, color: bestSingle.route.route_color, cost: rideDist, description: `Ride ${routeCode}` },
+                    { type: 'alight', description: `Get off at ${alightAt || `the closest point to ${destName}`}` },
                     { type: 'walk', cost: walkFromDist, description: `Walk to ${destName}` },
                 ];
 
@@ -622,9 +572,6 @@ export default function PassengerRoutes() {
                 setMode('directions');
                 setNoRouteFound(false);
                 setDirectionsLoading(false);
-
-                const allPoints = [...walkTo, ...walkFrom];
-                mapRef.current?.fitToCoordinates(allPoints, { edgePadding: { top: 50, right: 50, bottom: 200, left: 50 }, animated: true });
                 return;
             }
 
@@ -657,9 +604,9 @@ export default function PassengerRoutes() {
                 const boardAt = findPlaceName(bestTransfer.boardStop, poisRef.current);
                 const steps = [
                     { type: 'walk', cost: bestTransfer.walk1Dist, description: `Walk to ${boardAt || `the ${bestTransfer.routeA.code} route`}` },
-                    { type: 'ride', routeCode: bestTransfer.routeA.code, cost: bestTransfer.ride1Dist, description: `Ride ${bestTransfer.routeA.code}` },
+                    { type: 'ride', routeName: bestTransfer.routeA.name, color: bestTransfer.routeA.route_color, cost: bestTransfer.ride1Dist, description: `Ride ${bestTransfer.routeA.code}` },
                     { type: 'walk', cost: bestTransfer.walkTransferDist, description: `Get off and walk to the ${bestTransfer.routeB.code} route` },
-                    { type: 'ride', routeCode: bestTransfer.routeB.code, cost: bestTransfer.ride2Dist, description: `Ride ${bestTransfer.routeB.code}` },
+                    { type: 'ride', routeName: bestTransfer.routeB.name, color: bestTransfer.routeB.route_color, cost: bestTransfer.ride2Dist, description: `Ride ${bestTransfer.routeB.code}` },
                     { type: 'walk', cost: bestTransfer.walk2Dist, description: `Walk to ${destName}` },
                 ];
 
@@ -675,9 +622,6 @@ export default function PassengerRoutes() {
                 setMode('directions');
                 setNoRouteFound(false);
                 setDirectionsLoading(false);
-
-                const allPoints = [...walk1, ...walkTransfer, ...walk2];
-                mapRef.current?.fitToCoordinates(allPoints, { edgePadding: { top: 50, right: 50, bottom: 200, left: 50 }, animated: true });
                 return;
             }
 
@@ -690,11 +634,10 @@ export default function PassengerRoutes() {
             Alert.alert('Error', 'Failed to calculate jeepney route.');
             setDirectionsLoading(false);
         }
-    }, [state.routes, mapRef]);
+    }, [state.routes]);
 
     const exitDirectionsMode = useCallback(() => {
         setMode('routes');
-        setStartText('');
         setEndText('');
         setWalkingPaths([]);
         setSteps([]);
@@ -704,6 +647,15 @@ export default function PassengerRoutes() {
         setDirectionsSegments([]);
         prevSelectedLocationRef.current = null;
     }, []);
+
+    // Directions show the map in a card, so wait until it has that size before framing the trip
+    useEffect(() => {
+        if (!isDirections || walkingPaths.length === 0) return;
+        const timer = setTimeout(() => {
+            mapRef.current?.fitToCoordinates(walkingPaths.flat(), { edgePadding: { top: 40, right: 40, bottom: 40, left: 40 }, animated: true });
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [isDirections, walkingPaths, mapRef]);
 
     // ---------- Trips ----------
     const beginTrip = useCallback(async () => {
@@ -767,11 +719,6 @@ export default function PassengerRoutes() {
     }, [endTrip]);
 
     const handleRetryConnection = useCallback(() => loadRoutes(true), [loadRoutes]);
-    const goHome = useCallback(() => {
-        if (mode === 'directions') exitDirectionsMode();
-        else navigation.canGoBack() ? navigation.goBack() : router.replace('/home.passenger');
-    }, [mode, exitDirectionsMode, navigation]);
-
     const memoizedRegion = useMemo(() => state.mapRegion || DEFAULT_REGION, [state.mapRegion]);
     // Most used first. Directions pick from the full list, so they can draw any route.
     const shownRoutes = useMemo(() => {
@@ -781,50 +728,92 @@ export default function PassengerRoutes() {
     }, [state.routes, state.activeRoute]);
     const shouldHideRoutes = useMemo(() => walkingPaths.length > 0, [walkingPaths]);
 
-    // Directions to somewhere else keep their own header, with its Go button
-    const showTrip = trip && (mode !== 'directions' || endText === trip.destination_name);
+    // Directions to somewhere else keep their own Start trip button
+    const showTrip = trip && (!isDirections || endText === trip.destination_name);
+    const tripActions = <TripActions onFinish={handleFinishTrip} onCancel={handleCancelTrip} busy={tripBusy} />;
+    const rides = steps.filter(step => step.type === 'ride').length;
 
     if (state.loading) return <LoadingScreen />;
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" />
-            {showTrip ? (
-                <TripHeader
-                    top={floatingTop}
-                    trip={trip}
-                    backIcon={mode === 'directions' ? 'arrow-left' : 'home'}
-                    backLabel={mode === 'directions' ? 'Close directions' : 'Go to home'}
-                    onBack={goHome}
-                    onFinish={handleFinishTrip}
-                    onCancel={handleCancelTrip}
-                    busy={tripBusy}
+            <ScreenStatusBar light={isDirections} />
+            {isDirections ? (
+                <DirectionsHeader
+                    title={endText || 'Destination'}
+                    subtitle={showTrip ? startedAt(trip) : 'From your location'}
+                    onBack={exitDirectionsMode}
                 />
-            ) : mode === 'directions' ? (
-                <DirectionsHeader top={floatingTop} onBack={exitDirectionsMode} startText={startText} endText={endText}
-                                  onGo={handleGo} isLoading={directionsLoading || tripBusy} canGo={directionsSegments.length > 0} />
+            ) : showTrip ? (
+                <Card style={[styles.tripCard, { top: floatingTop }]}>
+                    <View style={styles.tripTop}>
+                        <IconButton icon="arrow-left" label="Back to home" onPress={goHome} />
+                        <View style={styles.flex}>
+                            <Text style={styles.rowTitle} numberOfLines={1}>Trip to {trip.destination_name}</Text>
+                            <Text style={styles.rowText}>{startedAt(trip)}</Text>
+                        </View>
+                    </View>
+                    {tripActions}
+                </Card>
             ) : (
                 <>
-                    <IconButton icon="home" label="Go to home" floating onPress={goHome} style={[styles.homeButton, { top: floatingTop }]} />
+                    <IconButton icon="arrow-left" label="Back to home" floating onPress={goHome} style={[styles.homeButton, { top: floatingTop }]} />
                     <OfflineIndicator isOffline={isOffline} top={floatingTop} />
                 </>
             )}
 
-            <MapRoutes
-                routes={shouldHideRoutes ? state.routes : shownRoutes}
-                pois={state.pois}
-                activeRoute={state.activeRoute}
-                directionsSegments={directionsSegments}
-                mapRef={mapRef}
-                region={memoizedRegion}
-                userLocation={userLocationCoords || state.userLocation}
-                selectedLocation={selectedLocation}
-                walkingPaths={walkingPaths}
-                hideRoutes={shouldHideRoutes}
-                markerOpacity={markerOpacity}
-                hidePois={mode === 'directions'}
-                onRegionChangeComplete={updateMarkerOpacity}
-            />
+            {/* One map for both views: full size with the route list, a card in directions */}
+            <View style={isDirections ? styles.mapCard : styles.flex}>
+                <View style={isDirections ? styles.mapClip : styles.flex}>
+                    <MapRoutes
+                        routes={shouldHideRoutes ? state.routes : shownRoutes}
+                        pois={state.pois}
+                        activeRoute={state.activeRoute}
+                        directionsSegments={directionsSegments}
+                        mapRef={mapRef}
+                        region={memoizedRegion}
+                        userLocation={userLocationCoords || state.userLocation}
+                        selectedLocation={selectedLocation}
+                        walkingPaths={walkingPaths}
+                        hideRoutes={shouldHideRoutes}
+                        markerOpacity={markerOpacity}
+                        hidePois={isDirections}
+                        bottomPadding={isDirections ? 20 : 0.2 * SCREEN_HEIGHT}
+                        onRegionChangeComplete={updateMarkerOpacity}
+                    />
+                </View>
+            </View>
+
+            {isDirections && (
+                <>
+                    <ScrollView style={styles.flex} contentContainerStyle={styles.steps} showsVerticalScrollIndicator={false}>
+                        {steps.length === 0 ? (
+                            <Card>
+                                <Message
+                                    icon="map"
+                                    title={noRouteFound ? 'No jeepney route found' : 'Finding a route...'}
+                                    text={noRouteFound ? 'No mapped route connects these two places yet.' : undefined}
+                                />
+                            </Card>
+                        ) : (
+                            <>
+                                <View style={styles.summary}>
+                                    <Text style={styles.total}>About {steps.reduce((sum, step) => sum + stepMinutes(step), 0)} minutes</Text>
+                                    <Text style={styles.rides}>{rides} {rides === 1 ? 'ride' : 'rides'}</Text>
+                                </View>
+                                {steps.map((step, idx) => <DirectionStep key={idx} step={step} />)}
+                            </>
+                        )}
+                    </ScrollView>
+                    {steps.length > 0 && (
+                        <View style={[styles.actionBar, { paddingBottom: insets.bottom + SPACE.lg }]}>
+                            {showTrip ? tripActions : (
+                                <Button label="Start trip" onPress={handleGo} busy={directionsLoading || tripBusy} disabled={directionsSegments.length === 0} />
+                            )}
+                        </View>
+                    )}
+                </>
+            )}
 
             {directionsLoading && (
                 <View style={styles.loadingOverlay}>
@@ -832,88 +821,69 @@ export default function PassengerRoutes() {
                 </View>
             )}
 
-            <RNAnimated.View
-                style={[styles.bottomSheet, { height: SHEET_HEIGHT, transform: [{ translateY }] }]}
-                {...panResponder.panHandlers}
-            >
-                <View style={styles.sheetToggle}>
-                    <View style={styles.toggleContent}>
+            {!isDirections && (
+                <RNAnimated.View
+                    style={[styles.bottomSheet, { height: SHEET_HEIGHT, transform: [{ translateY }] }]}
+                    {...panResponder.panHandlers}
+                >
+                    <View style={styles.sheetToggle}>
+                        <Text style={styles.sheetTitle} accessibilityRole="header">Jeepney routes</Text>
+                        {!isOffline && state.routes.length > 0 && (
+                            <IconButton icon="refresh-cw" label="Refresh routes" onPress={onRefresh} disabled={state.refreshing} busy={state.refreshing} />
+                        )}
+                        <IconButton icon="navigation" label="Center map on my location" onPress={centerOnUser} disabled={!state.userLocation} />
                         <IconButton
                             icon={snapIndex === 2 ? 'chevron-down' : 'chevron-up'}
                             label={snapIndex === 2 ? 'Collapse route list' : 'Expand route list'}
                             expanded={snapIndex === 2}
                             onPress={toggleSheet}
                         />
-                        <View style={styles.headerButtons}>
-                            {mode === 'routes' && !isOffline && state.routes.length > 0 && (
-                                <IconButton icon="refresh-cw" label="Refresh routes" onPress={onRefresh} disabled={state.refreshing} busy={state.refreshing} />
-                            )}
-                            <IconButton icon="navigation" label="Center map on my location" onPress={centerOnUser} disabled={!state.userLocation} />
-                        </View>
                     </View>
-                </View>
 
-                <View style={styles.sheetContent}>
                     <ScrollView
-                        style={styles.routesList}
+                        style={styles.flex}
                         showsVerticalScrollIndicator={false}
-                        contentContainerStyle={styles.routesListContent}
+                        contentContainerStyle={{ paddingBottom: insets.bottom + SPACE.xxl }}
                         scrollEventThrottle={16}
                         scrollEnabled={snapIndex === 2}
-                        refreshControl={mode === 'routes' && !isOffline ? (
+                        refreshControl={!isOffline ? (
                             <RefreshControl refreshing={state.refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} tintColor={COLORS.primary} />
                         ) : undefined}
                     >
-                        {mode === 'routes' ? (
-                            state.routes.length === 0 ? (
-                                state.loadError ? (
-                                    <Message
-                                        error
-                                        icon={isOffline ? 'wifi-off' : 'alert-circle'}
-                                        title="Couldn't load routes"
-                                        text={isOffline ? "You're offline. Reconnect, then try again." : 'Something went wrong. Please try again.'}
-                                        action="Try again"
-                                        onAction={handleRetryConnection}
-                                    />
-                                ) : (
-                                    <Message
-                                        icon={isOffline ? 'wifi-off' : 'map'}
-                                        title={isOffline ? "You're offline" : 'No routes yet'}
-                                        text={isOffline ? 'Reconnect to load routes.' : 'Routes will appear here once they are added.'}
-                                        action={isOffline ? 'Try again' : 'Refresh'}
-                                        onAction={handleRetryConnection}
-                                    />
-                                )
-                            ) : (
-                                <View>
-                                    {state.loadError && (
-                                        <View style={styles.notice}>
-                                            <Notice text="Couldn't refresh. Showing routes loaded earlier." action="Try again" onAction={onRefresh} />
-                                        </View>
-                                    )}
-                                    {shownRoutes.map(route => (
-                                        <RouteCard key={route.id} route={route} isActive={state.activeRoute === route.id} onPress={() => focusOnRoute(route)} />
-                                    ))}
-                                </View>
-                            )
-                        ) : (
-                            steps.length === 0 ? (
+                        {state.routes.length === 0 ? (
+                            state.loadError ? (
                                 <Message
-                                    icon="map"
-                                    title={directionsLoading ? 'Finding a route...' : (noRouteFound ? 'No jeepney route found' : 'No route yet')}
-                                    text={directionsLoading ? undefined : (noRouteFound ? 'No mapped route connects these two places yet.' : 'Select a destination.')}
+                                    error
+                                    icon={isOffline ? 'wifi-off' : 'alert-circle'}
+                                    title="Couldn't load routes"
+                                    text={isOffline ? "You're offline. Reconnect, then try again." : 'Something went wrong. Please try again.'}
+                                    action="Try again"
+                                    onAction={handleRetryConnection}
                                 />
                             ) : (
-                                <View style={styles.stepsContainer}>
-                                    {steps.map((step, idx) => (
-                                        <DirectionStep key={idx} step={step} index={idx} isLast={idx === steps.length - 1} />
-                                    ))}
-                                </View>
+                                <Message
+                                    icon={isOffline ? 'wifi-off' : 'map'}
+                                    title={isOffline ? "You're offline" : 'No routes yet'}
+                                    text={isOffline ? 'Reconnect to load routes.' : 'Routes will appear here once they are added.'}
+                                    action={isOffline ? 'Try again' : 'Refresh'}
+                                    onAction={handleRetryConnection}
+                                />
                             )
+                        ) : (
+                            <View>
+                                {state.loadError && (
+                                    <View style={styles.notice}>
+                                        <Notice text="Couldn't refresh. Showing routes loaded earlier." action="Try again" onAction={onRefresh} />
+                                    </View>
+                                )}
+                                {shownRoutes.map((route, index) => (
+                                    <RouteCard key={route.id} route={route} isActive={state.activeRoute === route.id} onPress={() => focusOnRoute(route)} last={index === shownRoutes.length - 1} />
+                                ))}
+                            </View>
                         )}
                     </ScrollView>
-                </View>
-            </RNAnimated.View>
+                </RNAnimated.View>
+            )}
         </View>
     );
 }
@@ -921,7 +891,7 @@ export default function PassengerRoutes() {
 // ---------- STYLES ----------
 const styles = StyleSheet.create({
     flex: { flex: 1 },
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     map: { flex: 1 },
     loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background },
     loadingContent: { alignItems: 'center', gap: SPACE.lg },
@@ -944,14 +914,24 @@ const styles = StyleSheet.create({
         ...SHADOW,
     },
     offlineText: { ...TYPE.label, color: COLORS.text.onPrimary },
-    directionsHeader: { position: 'absolute', left: SPACE.xl, right: SPACE.xl, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, zIndex: 100 },
-    directionsCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.lg, backgroundColor: COLORS.background, ...SHADOW },
-    location: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: 2 },
-    locationText: { flex: 1, ...TYPE.small, color: COLORS.text.primary },
-    goButton: { minHeight: 44 },
-    tripCard: { flexDirection: 'column', alignItems: 'stretch' },
+    tripCard: { position: 'absolute', left: SPACE.xl, right: SPACE.xl, gap: SPACE.md, padding: SPACE.lg, zIndex: 100, ...SHADOW },
+    tripTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
     tripActions: { flexDirection: 'row', gap: SPACE.sm },
-    tripButton: { flex: 1, minHeight: 44, paddingHorizontal: SPACE.sm },
+    finishButton: { flex: 2 },
+
+    // Directions
+    directionsHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, paddingBottom: 66, backgroundColor: COLORS.primary },
+    directionsTitle: { ...TYPE.title, fontSize: 22, color: COLORS.text.onPrimary },
+    directionsSubtitle: { ...TYPE.small, color: COLORS.text.onPrimary, marginTop: 2 },
+    mapCard: { height: 230, marginTop: -50, marginHorizontal: SPACE.xl, borderRadius: 22, backgroundColor: COLORS.background, ...SHADOW },
+    mapClip: { flex: 1, margin: 4, borderRadius: 18, overflow: 'hidden' },
+    steps: { padding: SPACE.xl, gap: 10 },
+    summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+    total: { ...TYPE.title, fontSize: 22, color: COLORS.text.primary },
+    rides: { ...TYPE.label, color: COLORS.primaryDark, backgroundColor: COLORS.primarySoft, paddingHorizontal: SPACE.md, paddingVertical: 6, borderRadius: 10, overflow: 'hidden' },
+    step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 68, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.background },
+    stepDuration: { ...TYPE.label, color: COLORS.primary },
+    actionBar: { paddingTop: SPACE.lg, paddingHorizontal: SPACE.xl, backgroundColor: COLORS.background, ...SHADOW },
 
     // Map markers
     userLocationMarker: { width: 20, height: 20, borderRadius: RADIUS.full, borderWidth: 2, borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft, justifyContent: 'center', alignItems: 'center' },
@@ -972,31 +952,12 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         ...SHADOW,
     },
-    sheetToggle: { paddingVertical: SPACE.md, paddingHorizontal: SPACE.xl, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-    toggleContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    headerButtons: { flexDirection: 'row', gap: SPACE.md },
-    sheetContent: { flex: 1 },
-    routesList: { flex: 1 },
-    routesListContent: { paddingBottom: SPACE.xxl },
+    sheetToggle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.md, paddingHorizontal: SPACE.xl },
+    sheetTitle: { flex: 1, ...TYPE.heading, color: COLORS.text.primary },
     notice: { padding: SPACE.lg },
 
     // Rows
-    routeCard: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.lg, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-    routeCardActive: { backgroundColor: COLORS.primarySoft },
     routeSource: { ...TYPE.caption, color: COLORS.text.secondary },
     rowTitle: { ...TYPE.bodyStrong, color: COLORS.text.primary, flexShrink: 1 },
     rowText: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2 },
-
-    // Direction steps
-    stepsContainer: { padding: SPACE.xl },
-    stepContainer: { position: 'relative', marginBottom: SPACE.lg },
-    timelineLine: { position: 'absolute', left: 19, top: 40, bottom: -SPACE.lg, width: 2, backgroundColor: COLORS.border },
-    stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
-    stepIconContainer: { width: 40, height: 40, borderRadius: RADIUS.full, justifyContent: 'center', alignItems: 'center' },
-    stepContent: { flex: 1, paddingBottom: SPACE.sm },
-    stepHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: SPACE.md, marginBottom: SPACE.xs },
-    stepDuration: { ...TYPE.label, color: COLORS.primary },
-    stepDetails: { flexDirection: 'row', gap: SPACE.md },
-    stepDetailItem: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-    stepDetailText: { ...TYPE.small, color: COLORS.text.secondary },
 });

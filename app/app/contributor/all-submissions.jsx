@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
 import SubmissionRow from '../../components/contributor/SubmissionRow';
-import { Chip, Loading, Message, ScreenHeader } from '../../components/ui';
+import { Card, Chip, HEADER_OVERLAP, Loading, Message, ScreenHeader } from '../../components/ui';
 import { COLORS, SPACE } from '../../components/theme';
 
 // Tabs for filtering
@@ -96,10 +96,10 @@ export default function AllSubmissions() {
 
     return (
         <View style={styles.container}>
-            <ScreenHeader title="All submissions" onBack={() => router.back()} />
+            <ScreenHeader title="All submissions" onBack={() => router.back()} overlap={failed} />
 
             {failed ? (
-                <Message error icon="alert-circle" text="Couldn't load your submissions." action="Try again" onAction={() => { setLoading(true); loadData(); }} />
+                <Card style={styles.card}><Message error icon="alert-circle" text="Couldn't load your submissions." action="Try again" onAction={() => { setLoading(true); loadData(); }} /></Card>
             ) : (
                 <>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent}>
@@ -110,7 +110,7 @@ export default function AllSubmissions() {
                     <FlatList
                         data={filteredSubmissions}
                         keyExtractor={item => `${item.type}-${item.id}`}
-                        renderItem={({ item }) => <SubmissionRow item={item} />}
+                        renderItem={({ item, index }) => <SubmissionRow item={item} last={index === filteredSubmissions.length - 1} />}
                         contentContainerStyle={styles.list}
                         ListEmptyComponent={<Message icon="inbox" text="No submissions found" />}
                     />
@@ -121,8 +121,9 @@ export default function AllSubmissions() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
-    tabs: { flexGrow: 0, marginBottom: SPACE.sm },
-    tabsContent: { paddingHorizontal: SPACE.xl, gap: SPACE.sm },
-    list: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xxl * 2 },
+    container: { flex: 1, backgroundColor: COLORS.page },
+    card: { marginTop: -HEADER_OVERLAP, marginHorizontal: SPACE.xl },
+    tabs: { flexGrow: 0 },
+    tabsContent: { paddingHorizontal: SPACE.xl, paddingVertical: SPACE.lg, gap: SPACE.sm },
+    list: { marginHorizontal: SPACE.xl, marginBottom: SPACE.xxl * 2, borderRadius: 20, backgroundColor: COLORS.background },
 });

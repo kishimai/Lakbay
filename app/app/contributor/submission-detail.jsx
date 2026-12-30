@@ -4,8 +4,8 @@ import { supabase } from '../../lib/supabase';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import { Loading, Message, ScreenHeader, StatusBadge } from '../../components/ui';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
+import { Card, HEADER_OVERLAP, Loading, MapCard, Message, ScreenHeader, StatusBadge } from '../../components/ui';
+import { COLORS, FONTS, RADIUS, SPACE, TYPE } from '../../components/theme';
 
 export default function SubmissionDetail() {
     const { id, type } = useLocalSearchParams();
@@ -99,7 +99,7 @@ export default function SubmissionDetail() {
 
     const renderPOIDetails = () => (
         <>
-            <View style={styles.card}>
+            <Card style={styles.card}>
                 <View style={styles.detailsGrid}>
                     <View style={styles.detailItem}>
                         <Text style={styles.detailLabel}>Type</Text>
@@ -123,13 +123,13 @@ export default function SubmissionDetail() {
                         <Text style={styles.detailValue}>{submission.metadata.description}</Text>
                     </View>
                 )}
-            </View>
+            </Card>
         </>
     );
 
     const renderRouteDetails = () => (
         <>
-            <View style={styles.card}>
+            <Card style={styles.card}>
                 <View style={styles.detailsGrid}>
                     <View style={styles.detailItem}>
                         <Text style={styles.detailLabel}>Change type</Text>
@@ -173,10 +173,10 @@ export default function SubmissionDetail() {
                         </View>
                     </View>
                 )}
-            </View>
+            </Card>
 
             {hasChanges && originalRoute && (
-                <View style={styles.card}>
+                <Card style={styles.card}>
                     <Text style={styles.cardTitle}>Changes from the original route</Text>
 
                     {(submission.proposed_name && submission.proposed_name !== originalRoute.route_code) && (
@@ -223,7 +223,7 @@ export default function SubmissionDetail() {
                             </View>
                         </View>
                     )}
-                </View>
+                </Card>
             )}
         </>
     );
@@ -272,7 +272,7 @@ export default function SubmissionDetail() {
         return (
             <View style={styles.container}>
                 <ScreenHeader title="Submission" onBack={() => router.back()} />
-                <Message icon="inbox" text="Submission not found" />
+                <View style={styles.content}><Card><Message icon="inbox" text="Submission not found" /></Card></View>
             </View>
         );
     }
@@ -285,13 +285,13 @@ export default function SubmissionDetail() {
                 onBack={() => router.back()}
             />
             <View style={styles.content}>
-                {region && <View style={styles.mapContainer}>{renderMap()}</View>}
+                {region && <MapCard>{renderMap()}</MapCard>}
                 {type === 'poi' ? renderPOIDetails() : renderRouteDetails()}
                 {submission.reviewer_notes && (
-                    <View style={styles.card}>
+                    <Card style={styles.card}>
                         <Text style={styles.cardTitle}>Reviewer notes</Text>
                         <Text style={styles.notesText}>{submission.reviewer_notes}</Text>
-                    </View>
+                    </Card>
                 )}
             </View>
         </ScrollView>
@@ -299,12 +299,11 @@ export default function SubmissionDetail() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     scroll: { paddingBottom: SPACE.xxl * 2 },
-    content: { paddingHorizontal: SPACE.xl, gap: SPACE.lg },
-    mapContainer: { height: 240, borderRadius: RADIUS.lg, overflow: 'hidden' },
+    content: { marginTop: -HEADER_OVERLAP, paddingHorizontal: SPACE.xl, gap: SPACE.lg },
     map: { flex: 1 },
-    card: { padding: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface },
+    card: { padding: SPACE.lg },
     cardTitle: { ...TYPE.label, color: COLORS.text.primary, marginBottom: SPACE.sm },
     detailsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.lg },
     detailItem: { flex: 1, minWidth: '45%', marginBottom: SPACE.sm },
@@ -316,6 +315,6 @@ const styles = StyleSheet.create({
     comparisonRow: { marginBottom: SPACE.md },
     comparisonValues: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexWrap: 'wrap' },
     oldValue: { ...TYPE.small, color: COLORS.text.secondary, textDecorationLine: 'line-through' },
-    newValue: { ...TYPE.small, color: COLORS.success, fontWeight: '600' },
+    newValue: { ...TYPE.small, fontFamily: FONTS.bold, color: COLORS.success },
     notesText: { ...TYPE.small, color: COLORS.text.secondary, lineHeight: 20 },
 });

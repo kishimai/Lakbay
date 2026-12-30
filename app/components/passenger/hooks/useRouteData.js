@@ -11,21 +11,9 @@ import {
     calculateRegion,
     calculateTravelTime,
     calculateRouteSegments,
+    getRouteColor,
+    getRouteName,
 } from '../utils';
-
-// Helper to generate a consistent color from a string (e.g., route code)
-const getColorFromCode = (code) => {
-    let hash = 0;
-    for (let i = 0; i < code.length; i++) {
-        hash = code.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    let color = '#';
-    for (let i = 0; i < 3; i++) {
-        const value = (hash >> (i * 8)) & 0xFF;
-        color += ('00' + value.toString(16)).substr(-2);
-    }
-    return color;
-};
 
 // ---------- INITIAL STATE ----------
 const initialState = {
@@ -262,18 +250,10 @@ export const useRouteData = () => {
                 const rawCoords = extractCoordinates(route.geometry);
                 const normalizedPoints = normalizeCoordinates(rawCoords);
 
-                // Determine route color: use database value if present, otherwise generate from code
-                let routeColor = route.route_color;
-                if (!routeColor || !/^#[0-9A-F]{6}$/i.test(routeColor)) {
-                    // Fallback: generate from route code or use default blue
-                    routeColor = getColorFromCode(route.route_code || 'DEFAULT') || '#0066CC';
-                    console.log(`Route ${route.route_code} has no valid color, generated ${routeColor}`);
-                }
-
                 return {
                     id: route.id,
                     code: route.route_code || 'N/A',
-                    name: route.route_code || 'Jeepney Route',
+                    name: getRouteName(route),
                     status: route.status || 'draft',
                     normalizedPoints,
                     routeSegments: calculateRouteSegments(normalizedPoints),
@@ -288,7 +268,7 @@ export const useRouteData = () => {
                     creditStatus: route.credit_status || 'uncredited',
                     createdAt: route.created_at,
                     hasValidCoordinates: normalizedPoints.length > 0,
-                    route_color: routeColor,   // guaranteed non‑null string
+                    route_color: getRouteColor(route),   // guaranteed non‑null string
                 };
             }).filter(r => r !== null);
 

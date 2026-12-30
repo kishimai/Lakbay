@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, View } from 'react-native';
+import { StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from '../lib/useProfile';
 import { router } from 'expo-router';
-import { Button, PickerField, ScreenHeader, TextField } from '../components/ui';
+import { Button, Card, HEADER_OVERLAP, PickerField, ScreenHeader, TextField } from '../components/ui';
 import { COLORS, SPACE } from '../components/theme';
 
 export default function ContributorApplication() {
@@ -94,21 +94,21 @@ export default function ContributorApplication() {
         <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                 <ScreenHeader title="Become a contributor" subtitle="Help improve transit data for your community" onBack={() => router.back()} />
-                <View style={styles.form}>
+                <Card style={styles.form}>
                     <TextField label="Full name *" accessibilityLabel="Full name, required" value={form.fullName} onChangeText={edit('fullName')} placeholder="Your full name" error={errors.fullName} />
                     <TextField label="Email *" accessibilityLabel="Email, required" value={form.email} onChangeText={edit('email')} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" error={errors.email} />
                     <TextField label="Phone (optional)" accessibilityLabel="Phone, optional" value={form.phone} onChangeText={edit('phone')} placeholder="+63 ..." keyboardType="phone-pad" />
                     <PickerField label="Region of interest (optional)" name="Region" placeholder="Select a region" options={regions} value={selectedRegion} onChange={setSelectedRegion} />
                     <TextField label="Why do you want to contribute? *" accessibilityLabel="Why do you want to contribute? Required" value={form.reason} onChangeText={edit('reason')} placeholder="Tell us about your motivation and any local knowledge" multiline error={errors.reason} />
                     <Button label="Submit application" onPress={handleSubmit} busy={loading} />
-                </View>
+                </Card>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     scroll: { paddingBottom: SPACE.xxl * 2 },
-    form: { paddingHorizontal: SPACE.xl },
+    form: { marginTop: -HEADER_OVERLAP, marginHorizontal: SPACE.xl, padding: SPACE.xl },
 });

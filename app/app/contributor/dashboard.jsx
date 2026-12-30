@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
 import SubmissionRow from '../../components/contributor/SubmissionRow';
-import { Loading, Message, ScreenHeader, SectionHeader, TextLink } from '../../components/ui';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
+import { Card, HEADER_OVERLAP, Loading, Message, ScreenHeader, SectionHeader, Shortcut, Stats, TextLink } from '../../components/ui';
+import { COLORS, SHADOW, SPACE } from '../../components/theme';
 
 export default function ContributorDashboard() {
     const { session } = useAuth();
@@ -114,7 +113,7 @@ export default function ContributorDashboard() {
         return (
             <View style={styles.container}>
                 <ScreenHeader title="Contributor dashboard" onBack={() => router.back()} />
-                <Message error icon="alert-circle" text="Couldn't load your submissions." action="Try again" onAction={() => { setLoading(true); loadData(); }} />
+                <View style={styles.content}><Card><Message error icon="alert-circle" text="Couldn't load your submissions." action="Try again" onAction={() => { setLoading(true); loadData(); }} /></Card></View>
             </View>
         );
     }
@@ -128,52 +127,39 @@ export default function ContributorDashboard() {
             <ScreenHeader title="Contributor dashboard" subtitle={`${stats.totalPOIs + stats.totalRoutes} submitted in total`} onBack={() => router.back()} />
 
             <View style={styles.content}>
-                <View style={styles.row}>
-                    <Stat label="Pending" value={stats.pendingPOIs + stats.pendingRoutes} color={COLORS.warning} />
-                    <Stat label="Approved" value={stats.approvedPOIs + stats.approvedRoutes} color={COLORS.success} />
-                    <Stat label="Rejected" value={stats.rejectedPOIs + stats.rejectedRoutes} color={COLORS.error} />
-                </View>
+                <Card style={styles.stats}>
+                    <Stats
+                        items={[
+                            { label: 'Pending', value: stats.pendingPOIs + stats.pendingRoutes, color: COLORS.warning },
+                            { label: 'Approved', value: stats.approvedPOIs + stats.approvedRoutes, color: COLORS.success },
+                            { label: 'Rejected', value: stats.rejectedPOIs + stats.rejectedRoutes, color: COLORS.error },
+                        ]}
+                    />
+                </Card>
 
-                <View style={[styles.row, styles.actions]}>
-                    <Action icon="map-pin" label="Suggest a place" onPress={() => router.push('/contributor/suggest-poi')} />
-                    <Action icon="navigation" label="Suggest a route" onPress={() => router.push('/contributor/suggest-route')} />
+                <View style={styles.actions}>
+                    <Shortcut icon="map-pin" label="Suggest a place" onPress={() => router.push('/contributor/suggest-poi')} />
+                    <Shortcut icon="navigation" label="Suggest a route" onPress={() => router.push('/contributor/suggest-route')} />
                 </View>
 
                 <SectionHeader
                     title="Recent submissions"
                     right={recentSubmissions.length > 0 && <TextLink label="See all" accessibilityLabel="See all submissions" onPress={() => router.push('/contributor/all-submissions')} />}
                 />
-                {recentSubmissions.length === 0
-                    ? <Message icon="inbox" text="No submissions yet" />
-                    : recentSubmissions.map(item => <SubmissionRow key={`${item.type}-${item.id}`} item={item} />)}
+                <Card>
+                    {recentSubmissions.length === 0
+                        ? <Message icon="inbox" text="No submissions yet" />
+                        : recentSubmissions.map((item, index) => <SubmissionRow key={`${item.type}-${item.id}`} item={item} last={index === recentSubmissions.length - 1} />)}
+                </Card>
             </View>
         </ScrollView>
     );
 }
 
-const Stat = ({ label, value, color }) => (
-    <View style={styles.stat}>
-        <Text style={[styles.statValue, { color }]}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
-    </View>
-);
-
-const Action = ({ icon, label, onPress }) => (
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} style={styles.action} onPress={onPress} activeOpacity={0.8}>
-        <Feather name={icon} size={24} color={COLORS.primary} />
-        <Text style={styles.actionLabel}>{label}</Text>
-    </TouchableOpacity>
-);
-
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
+    container: { flex: 1, backgroundColor: COLORS.page },
     scroll: { paddingBottom: SPACE.xxl * 2 },
-    content: { paddingHorizontal: SPACE.xl },
-    row: { flexDirection: 'row', gap: SPACE.md },
-    actions: { marginTop: SPACE.md, marginBottom: SPACE.xxl },
-    stat: { flex: 1, alignItems: 'center', paddingVertical: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface },
-    statValue: { ...TYPE.heading, fontSize: 20 },
-    statLabel: { ...TYPE.caption, color: COLORS.text.secondary, marginTop: SPACE.xs },
-    action: { flex: 1, alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.primarySoft },
-    actionLabel: { ...TYPE.label, color: COLORS.primary },
+    content: { paddingHorizontal: SPACE.xl, marginTop: -HEADER_OVERLAP },
+    stats: { ...SHADOW },
+    actions: { flexDirection: 'row', gap: SPACE.md, marginVertical: SPACE.xl },
 });

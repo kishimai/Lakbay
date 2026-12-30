@@ -1,8 +1,28 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
+import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
 import AuthProvider from '../providers/AuthProvider';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
+    const [fontsLoaded, fontError] = useFonts({
+        PlusJakartaSans_500Medium,
+        PlusJakartaSans_600SemiBold,
+        PlusJakartaSans_700Bold,
+        PlusJakartaSans_800ExtraBold,
+    });
+    // Without the font the app still works, in the phone's own font
+    const ready = fontsLoaded || !!fontError;
+    useEffect(() => { if (ready) SplashScreen.hideAsync(); }, [ready]);
+    if (!ready) return null;
+
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <AuthProvider>

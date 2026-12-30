@@ -5,7 +5,6 @@ import {
     StyleSheet,
     TouchableOpacity,
     ScrollView,
-    StatusBar,
     Animated,
     TextInput,
     Alert,
@@ -19,8 +18,9 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Location from 'expo-location';
 import { supabase } from '../../lib/supabase';
-import { IconButton, Message, RouteBadge, SectionHeader, Sheet, SheetRow, TextLink } from '../../components/ui';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
+import { Card, CardRow, JeepneyHeader, Message, ScreenStatusBar, SectionHeader, Sheet, SheetRow, Shortcut } from '../../components/ui';
+import { getRouteColor, getRouteName } from '../../components/passenger/utils';
+import { COLORS, RADIUS, SHADOW, SPACE, TYPE } from '../../components/theme';
 
 export default function PassengerHome() {
     const { session, isLoading } = useAuth();
@@ -76,6 +76,8 @@ export default function PassengerHome() {
                 setNearbyRoutes((data || []).map(route => ({
                     id: route.id,
                     code: route.route_code,
+                    name: getRouteName(route),
+                    color: getRouteColor(route),
                     distance: route.distance < 1000
                         ? `${Math.round(route.distance)} m away`
                         : `${(route.distance / 1000).toFixed(1)} km away`,
@@ -177,32 +179,32 @@ export default function PassengerHome() {
         setPoiResults([]);
     }, []);
 
+    const firstName = isGuest ? '' : (profile?.full_name || '').trim().split(/\s+/)[0];
+    const suggestPath = isGuest ? '/register' : profile?.is_contributor ? '/contributor/dashboard' : '/contributor-application';
     const enter = { opacity: fadeAnim, transform: [{ translateY: slideAnim }] };
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" />
-            <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingTop: insets.top + SPACE.lg, paddingBottom: insets.bottom + SPACE.xxl }}
-            >
-                <Animated.View style={[styles.content, enter]}>
-                    {/* Header */}
-                    <View style={styles.header}>
-                        <View>
-                            <Text style={styles.logo} accessibilityRole="header">Lakbay</Text>
-                            <Text style={styles.tagline}>Commute smarter</Text>
-                        </View>
-                        <IconButton icon="user" label="Account" onPress={() => router.push('/account.passenger')} />
-                    </View>
+            <ScreenStatusBar light />
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + SPACE.xxl }}>
+                <JeepneyHeader
+                    title={firstName ? `Hi, ${firstName}.\nWhere to?` : 'Where to?'}
+                    right={
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Account" style={styles.accountButton} onPress={() => router.push('/account.passenger')} activeOpacity={0.8}>
+                            {firstName
+                                ? <Text style={styles.accountInitial}>{firstName.charAt(0).toUpperCase()}</Text>
+                                : <Feather name="user" size={22} color={COLORS.primary} />}
+                        </TouchableOpacity>
+                    }
+                />
 
-                    {/* Search */}
+                <Animated.View style={[styles.content, enter]}>
                     <View style={styles.search}>
-                        <Feather name="search" size={20} color={COLORS.text.secondary} />
+                        <Feather name="search" size={22} color={COLORS.primary} />
                         <TextInput
                             accessibilityLabel="Search for a destination"
                             style={styles.searchInput}
-                            placeholder="Where to?"
+                            placeholder="Search for a destination"
                             placeholderTextColor={COLORS.text.placeholder}
                             value={searchQuery}
                             onChangeText={handleSearchChange}
@@ -213,9 +215,16 @@ export default function PassengerHome() {
                         {isSearching && <ActivityIndicator size="small" color={COLORS.primary} />}
                     </View>
 
-                    {/* Routes near the user (live data) */}
-                    <SectionHeader title="Routes near you" right={<TextLink label="See all" accessibilityLabel="See all routes" onPress={navigateToRoutes} />} />
+                    <View style={styles.shortcuts}>
+                        <Shortcut icon="map" label="All routes" onPress={navigateToRoutes} />
+                        <Shortcut icon="star" label="My trips" onPress={() => router.push('/account.passenger')} />
+                        <Shortcut icon="plus" label="Suggest" hint="Add a route or place to the map" onPress={() => router.push(suggestPath)} />
+                    </View>
 
+                    {/* Routes near the user (live data) */}
+                    <SectionHeader title="Near you" />
+
+                    <Card style={styles.nearby}>
                     {nearbyStatus === 'loading' ? (
                         <View style={styles.loadingNearby}>
                             <ActivityIndicator size="small" color={COLORS.primary} />
@@ -233,35 +242,21 @@ export default function PassengerHome() {
                     ) : nearbyRoutes.length === 0 ? (
                         <Message icon="map" text="No routes within 2 km of you" />
                     ) : (
-                        nearbyRoutes.map(route => (
-                            <TouchableOpacity
+                        nearbyRoutes.map((route, index) => (
+                            <CardRow
                                 key={route.id}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Route ${route.code}, ${route.distance}`}
+                                icon="jeepney"
+                                tile={route.color}
+                                title={route.name || `Route ${route.code}`}
+                                subtitle={route.name ? `${route.code}, ${route.distance}` : route.distance}
+                                accessibilityLabel={`Route ${route.code}, ${route.name ? `${route.name}, ` : ''}${route.distance}`}
                                 accessibilityHint="Shows this route on the map"
-                                style={styles.routeRow}
                                 onPress={() => openRoute(route.id)}
-                                activeOpacity={0.7}
-                            >
-                                <RouteBadge code={route.code} />
-                                <Text style={styles.routeDistance}>{route.distance}</Text>
-                                <Feather name="chevron-right" size={20} color={COLORS.iconMuted} />
-                            </TouchableOpacity>
+                                last={index === nearbyRoutes.length - 1}
+                            />
                         ))
                     )}
-
-                    {isGuest && (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="Create an account to suggest routes and places"
-                            style={styles.guestHint}
-                            onPress={() => router.push('/register')}
-                            activeOpacity={0.8}
-                        >
-                            <Text style={styles.guestHintText}>Create an account to suggest routes and places</Text>
-                            <Feather name="chevron-right" size={20} color={COLORS.primary} />
-                        </TouchableOpacity>
-                    )}
+                    </Card>
                 </Animated.View>
             </ScrollView>
 
@@ -281,43 +276,23 @@ export default function PassengerHome() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.background },
-    content: { paddingHorizontal: SPACE.xl },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.xl },
-    logo: { ...TYPE.title, fontWeight: '800', color: COLORS.text.primary },
-    tagline: { ...TYPE.body, color: COLORS.text.secondary },
+    container: { flex: 1, backgroundColor: COLORS.page },
+    accountButton: { width: 48, height: 48, borderRadius: RADIUS.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.background },
+    accountInitial: { ...TYPE.heading, fontSize: 20, color: COLORS.primary },
+    content: { paddingHorizontal: SPACE.xl, marginTop: -30 },
     search: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: SPACE.md,
-        minHeight: 52,
+        minHeight: 60,
         paddingHorizontal: SPACE.lg,
-        marginBottom: SPACE.xxl,
-        borderRadius: RADIUS.md,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        backgroundColor: COLORS.surface,
+        borderRadius: 18,
+        backgroundColor: COLORS.background,
+        ...SHADOW,
     },
-    searchInput: { flex: 1, ...TYPE.body, color: COLORS.text.primary, paddingVertical: 14 },
-    routeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACE.lg,
-        paddingVertical: SPACE.lg,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
-    },
-    routeDistance: { flex: 1, ...TYPE.small, color: COLORS.text.secondary },
+    searchInput: { flex: 1, ...TYPE.body, color: COLORS.text.primary, paddingVertical: SPACE.lg },
+    shortcuts: { flexDirection: 'row', gap: 10, marginTop: SPACE.xl, marginBottom: SPACE.xl },
+    nearby: { minHeight: 72, justifyContent: 'center' },
     loadingNearby: { paddingVertical: SPACE.xl, alignItems: 'center', gap: SPACE.sm },
     loadingNearbyText: { ...TYPE.small, color: COLORS.text.secondary },
-    guestHint: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: SPACE.xxl,
-        padding: SPACE.lg,
-        borderRadius: RADIUS.lg,
-        backgroundColor: COLORS.primarySoft,
-    },
-    guestHintText: { flex: 1, ...TYPE.label, color: COLORS.primary },
 });
