@@ -4,6 +4,12 @@ const { height } = Dimensions.get('window');
 
 export const SCREEN_HEIGHT = height;
 
+// Stays under the server's limit of 1,000 rows per request
+export const ROUTES_PAGE_SIZE = 500;
+
+// Directions search every route, but drawing them all would slow the phone down
+export const MAX_ROUTES_SHOWN = 10;
+
 // Minimalist Map Style - Hides all labels
 export const minimalMapStyle = [
     { featureType: "all", elementType: "labels", stylers: [{ visibility: "off" }] },
@@ -29,42 +35,6 @@ export const MAP_CONSTANTS = {
 export const ANIMATION = {
     BOTTOM_SHEET_SNAP_POINTS: ['20%', '50%', '90%'],
     FADE_DURATION: 200,
-};
-
-// Clean, modern color palette
-export const COLORS = {
-    background: "#FFFFFF",
-    surface: "#FFFFFF",
-    text: {
-        primary: "#111827",
-        secondary: "#4B5563",
-        tertiary: "#9CA3AF",
-        light: "#FFFFFF",
-    },
-    primary: {
-        main: "#3B82F6",
-        light: "#EFF6FF",
-        medium: "#DBEAFE",
-        dark: "#1D4ED8",
-    },
-    accent: "#EF4444",
-    border: { light: "#F3F4F6", medium: "#E5E7EB" },
-    status: {
-        success: "#10B981",
-        warning: "#F59E0B",
-        error: "#EF4444",
-    },
-    map: {
-        route: "#3B82F6",
-        active: "#10B981",
-        highlight: "#8B5CF6",
-        userLocation: "#3B82F6",
-    },
-    routeType: {
-        community: "#8B5CF6",
-        field: "#10B981",
-        system: "#3B82F6",
-    },
 };
 
 // Default region (Philippines center)

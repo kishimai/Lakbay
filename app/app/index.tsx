@@ -1,25 +1,10 @@
 import { useEffect, useRef } from "react";
-import {
-    View,
-    Text,
-    StyleSheet,
-    Animated,
-    Easing,
-} from "react-native";
+import { View, Text, StyleSheet, Animated, Easing } from "react-native";
 import { router } from "expo-router";
 import { useAuth } from "../providers/AuthProvider";
 import { useProfile } from "../lib/useProfile";
+import { COLORS, TYPE } from "../components/theme";
 import { Session } from "@supabase/supabase-js";
-
-// Color palette
-const COLORS = {
-    background: "#39A0ED", // Fresh blue background
-    guestColor: "#F87171", // Softer red for guest
-    userColor: "#FFFFFF", // White for logged in (contrasts with blue)
-    dotColor: "#FFFFFF", // White for the three dots
-    text: "#FFFFFF", // White text
-    textMuted: "rgba(255, 255, 255, 0.8)", // Slightly transparent white
-};
 
 export default function UserEnter() {
     const authContext = useAuth();
@@ -175,9 +160,7 @@ export default function UserEnter() {
                         style={[
                             styles.dot,
                             {
-                                backgroundColor: index === 0
-                                    ? (session ? COLORS.userColor : COLORS.guestColor)
-                                    : COLORS.dotColor,
+                                backgroundColor: COLORS.text.onPrimary,
                                 transform: [
                                     {
                                         translateY: dot.interpolate({
@@ -199,7 +182,7 @@ export default function UserEnter() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: COLORS.background,
+        backgroundColor: COLORS.primary,
         justifyContent: "center",
         alignItems: "center",
     },
@@ -210,20 +193,13 @@ const styles = StyleSheet.create({
         alignItems: "center",
     },
     title: {
-        fontSize: 44, // Slightly smaller for balance
-        fontWeight: "800",
-        color: COLORS.text,
-        letterSpacing: 0.8,
+        ...TYPE.display,
+        color: COLORS.text.onPrimary,
         marginBottom: 8,
-        textShadowColor: "rgba(0, 0, 0, 0.15)",
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
     },
     subtitle: {
-        fontSize: 15,
-        fontWeight: "500",
-        color: COLORS.textMuted,
-        letterSpacing: 0.4,
+        ...TYPE.body,
+        color: COLORS.text.onPrimaryMuted,
     },
     dotsContainer: {
         position: "absolute",
@@ -231,27 +207,11 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "flex-end",
         height: 32, // Reduced height
-        shadowColor: "#000",
-        shadowOffset: {
-            width: 0,
-            height: 1,
-        },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
     },
     dot: {
         width: 12, // Smaller dots
         height: 12,
         borderRadius: 6,
         marginHorizontal: 8, // Adjusted spacing
-        shadowColor: "#000",
-        shadowOffset: {
-            width: 0,
-            height: 1,
-        },
-        shadowOpacity: 0.15,
-        shadowRadius: 2,
-        elevation: 2,
     },
 });

@@ -2,37 +2,25 @@ import { useState, useEffect, useRef, useCallback, useReducer } from 'react';
 import { Alert, Animated } from 'react-native';
 import { getCurrentPositionAsync, requestForegroundPermissionsAsync, watchPositionAsync, Accuracy } from 'expo-location';
 import { supabase } from '../../../lib/supabase';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
-import { SCREEN_HEIGHT, DEFAULT_REGION } from '../constants';
+import { SCREEN_HEIGHT, DEFAULT_REGION, ROUTES_PAGE_SIZE, MAX_ROUTES_SHOWN } from '../constants';
 import {
     extractCoordinates,
     normalizeCoordinates,
     calculateRegion,
-    calculateFare,
     calculateTravelTime,
     calculateRouteSegments,
+    getRouteColor,
+    getRouteName,
 } from '../utils';
-
-// Helper to generate a consistent color from a string (e.g., route code)
-const getColorFromCode = (code) => {
-    let hash = 0;
-    for (let i = 0; i < code.length; i++) {
-        hash = code.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    let color = '#';
-    for (let i = 0; i < 3; i++) {
-        const value = (hash >> (i * 8)) & 0xFF;
-        color += ('00' + value.toString(16)).substr(-2);
-    }
-    return color;
-};
 
 // ---------- INITIAL STATE ----------
 const initialState = {
     routes: [],
     pois: [],
     loading: true,
+    loadError: false,
     refreshing: false,
     userLocation: null,
     activeRoute: null,
@@ -46,7 +34,9 @@ const initialState = {
 function reducer(state, action) {
     switch (action.type) {
         case 'SET_ROUTES':
-            return { ...state, routes: action.payload };
+            return { ...state, routes: action.payload, loadError: false };
+        case 'SET_LOAD_ERROR':
+            return { ...state, loadError: action.payload };
         case 'SET_POIS':
             return { ...state, pois: action.payload };
         case 'SET_LOADING':
@@ -83,6 +73,10 @@ export const useRouteData = () => {
     const isMounted = useRef(true);
     const loadingRef = useRef(false);
     const locationSubscription = useRef(null);
+    // Refs, not state: loadRoutes reads these, and if it changed with them the
+    // focus effect below would run again and load everything a second time.
+    const isOfflineRef = useRef(false);
+    const initialRegionSetRef = useRef(false);
 
     // ---------- LOCATION ----------
     useEffect(() => {
@@ -134,7 +128,10 @@ export const useRouteData = () => {
     // ---------- NETWORK ----------
     useEffect(() => {
         const unsubscribe = NetInfo.addEventListener(state => {
-            setIsOffline(!(state.isConnected && state.isInternetReachable));
+            // Both are null until the first check finishes, which is not the same as offline
+            const offline = state.isConnected === false || state.isInternetReachable === false;
+            isOfflineRef.current = offline;
+            setIsOffline(offline);
         });
         return () => unsubscribe();
     }, []);
@@ -159,6 +156,7 @@ export const useRouteData = () => {
 
     // ---------- MAP REGION ----------
     const setInitialMapRegion = useCallback((routes) => {
+        initialRegionSetRef.current = true;
         if (!routes || routes.length === 0) {
             dispatch({ type: 'SET_MAP_REGION', payload: DEFAULT_REGION });
             return;
@@ -172,7 +170,7 @@ export const useRouteData = () => {
 
     // ---------- LOAD POIs ----------
     const loadPOIs = useCallback(async () => {
-        if (isOffline) return;
+        if (isOfflineRef.current) return;
 
         try {
             const { data, error } = await supabase
@@ -214,7 +212,7 @@ export const useRouteData = () => {
         } catch (error) {
             console.warn('Failed to load POIs:', error);
         }
-    }, [isOffline]);
+    }, []);
 
     // ---------- LOAD ROUTES ----------
     const loadRoutes = useCallback(async (showLoading = true) => {
@@ -227,45 +225,41 @@ export const useRouteData = () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) await supabase.auth.signInAnonymously();
 
-            // ✅ route_color is explicitly selected
-            const { data, error } = await supabase
-                .from('routes')
-                .select(`
-                    id, route_code, origin_type, status, geometry, length_meters, region_id,
-                    passenger_usage_score, data_confidence_score, field_verification_score,
-                    driver_adoption_score, credit_status, created_at, route_color
-                `)
-                .is('deleted_at', null)
-                .neq('status', 'deprecated')
-                .order('passenger_usage_score', { ascending: false })
-                .limit(10);
+            // Directions search every route, so read them all, a page at a time
+            const data = [];
+            for (let from = 0; ; from += ROUTES_PAGE_SIZE) {
+                const { data: page, error } = await supabase
+                    .from('routes')
+                    .select(`
+                        id, route_code, origin_type, status, geometry, length_meters, region_id,
+                        passenger_usage_score, data_confidence_score, field_verification_score,
+                        driver_adoption_score, credit_status, created_at, route_color
+                    `)
+                    .is('deleted_at', null)
+                    .neq('status', 'deprecated')
+                    .order('passenger_usage_score', { ascending: false })
+                    .order('id') // keeps pages from overlapping when scores tie
+                    .range(from, from + ROUTES_PAGE_SIZE - 1);
 
-            if (error) throw error;
+                if (error) throw error;
+                data.push(...page);
+                if (page.length < ROUTES_PAGE_SIZE) break;
+            }
 
-            const transformedRoutes = (data || []).map(route => {
+            const transformedRoutes = data.map(route => {
                 const rawCoords = extractCoordinates(route.geometry);
                 const normalizedPoints = normalizeCoordinates(rawCoords);
-
-                // Determine route color: use database value if present, otherwise generate from code
-                let routeColor = route.route_color;
-                if (!routeColor || !/^#[0-9A-F]{6}$/i.test(routeColor)) {
-                    // Fallback: generate from route code or use default blue
-                    routeColor = getColorFromCode(route.route_code || 'DEFAULT') || '#0066CC';
-                    console.log(`Route ${route.route_code} has no valid color, generated ${routeColor}`);
-                }
 
                 return {
                     id: route.id,
                     code: route.route_code || 'N/A',
-                    name: route.route_code || 'Jeepney Route',
+                    name: getRouteName(route),
                     status: route.status || 'draft',
                     normalizedPoints,
                     routeSegments: calculateRouteSegments(normalizedPoints),
                     originType: route.origin_type,
                     region: route.region_id ? regionMap.get(route.region_id) : 'Unknown',
-                    fare: calculateFare(route.length_meters),
                     estimatedTime: calculateTravelTime(route.length_meters),
-                    passengers: Math.floor(Math.random() * 20) + 10,
                     rating: (route.passenger_usage_score || 0).toFixed(1),
                     length: route.length_meters ? `${(route.length_meters / 1000).toFixed(1)} km` : 'N/A',
                     confidence: (route.data_confidence_score || 0).toFixed(1),
@@ -274,7 +268,7 @@ export const useRouteData = () => {
                     creditStatus: route.credit_status || 'uncredited',
                     createdAt: route.created_at,
                     hasValidCoordinates: normalizedPoints.length > 0,
-                    route_color: routeColor,   // guaranteed non‑null string
+                    route_color: getRouteColor(route),   // guaranteed non‑null string
                 };
             }).filter(r => r !== null);
 
@@ -289,7 +283,7 @@ export const useRouteData = () => {
 
             if (isMounted.current) {
                 dispatch({ type: 'SET_ROUTES', payload: transformedRoutes });
-                if (!state.initialRegionSet) setInitialMapRegion(transformedRoutes);
+                if (!initialRegionSetRef.current) setInitialMapRegion(transformedRoutes.slice(0, MAX_ROUTES_SHOWN));
                 if (showLoading) {
                     Animated.timing(fadeAnim, {
                         toValue: 1,
@@ -302,54 +296,8 @@ export const useRouteData = () => {
         } catch (error) {
             console.error('Error loading routes:', error);
 
-            // Mock fallback for network errors – includes generated colors
-            if (isMounted.current) {
-                const mockPoints = normalizeCoordinates([
-                    [120.9842, 14.5995], [120.9942, 14.6095], [121.0042, 14.6195],
-                    [121.0142, 14.6295], [121.0242, 14.6395]
-                ]);
-                const mockRoutes = [{
-                    id: 'mock-1',
-                    code: 'JEEP-001',
-                    name: 'JEEP-001',
-                    status: 'active',
-                    normalizedPoints: mockPoints,
-                    routeSegments: calculateRouteSegments(mockPoints),
-                    originType: 'system',
-                    region: 'Metro Manila',
-                    fare: '₱12-15',
-                    estimatedTime: '45-60 min',
-                    passengers: '20-30',
-                    rating: '4.5',
-                    length: '5.2 km',
-                    confidence: '4.2',
-                    verification: '3.8',
-                    adoption: '4.0',
-                    creditStatus: 'credited',
-                    createdAt: new Date().toISOString(),
-                    hasValidCoordinates: true,
-                    route_color: '#0066CC',   // Mock fallback color
-                }];
-
-                const mockPOIs = [
-                    {
-                        id: 'poi-1',
-                        type: 'terminal',
-                        name: 'Terminal A',
-                        coordinate: { latitude: 14.5995, longitude: 120.9842 },
-                    },
-                    {
-                        id: 'poi-2',
-                        type: 'stop',
-                        name: 'Bus Stop',
-                        coordinate: { latitude: 14.6095, longitude: 120.9942 },
-                    },
-                ];
-
-                dispatch({ type: 'SET_ROUTES', payload: mockRoutes });
-                dispatch({ type: 'SET_POIS', payload: mockPOIs });
-                if (!state.initialRegionSet) setInitialMapRegion(mockRoutes);
-            }
+            // Keep any routes that already loaded; the screen shows the error and a retry.
+            if (isMounted.current) dispatch({ type: 'SET_LOAD_ERROR', payload: true });
         } finally {
             if (isMounted.current) {
                 loadingRef.current = false;
@@ -357,7 +305,7 @@ export const useRouteData = () => {
                 dispatch({ type: 'SET_REFRESHING', payload: false });
             }
         }
-    }, [loadRegions, setInitialMapRegion, state.initialRegionSet, loadPOIs]);
+    }, [loadRegions, setInitialMapRegion, loadPOIs]);
 
     // ---------- ACTIONS ----------
     const toggleBottomSheet = useCallback(() => {
@@ -403,6 +351,13 @@ export const useRouteData = () => {
         dispatch({ type: 'SET_REFRESHING', payload: true });
         loadRoutes(false);
     }, [loadRoutes]);
+
+    // Catch up after the connection comes back
+    const wasOffline = useRef(false);
+    useEffect(() => {
+        if (wasOffline.current && !isOffline) loadRoutes(false);
+        wasOffline.current = isOffline;
+    }, [isOffline, loadRoutes]);
 
     // ---------- FOCUS EFFECT ----------
     useFocusEffect(

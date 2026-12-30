@@ -1,3 +1,25 @@
+// ---------- NAMES AND COLORS ----------
+// Works on rows from `routes` and from `get_nearby_routes`
+
+// "Porac to Angeles", or null for routes that were saved without a name
+export const getRouteName = (route) => {
+    let geometry = route.geometry;
+    if (typeof geometry === 'string') {
+        try { geometry = JSON.parse(geometry); } catch { return null; }
+    }
+    const name = geometry?.properties?.name;
+    return typeof name === 'string' && name.trim() ? name.trim().replace(/ To /g, ' to ') : null;
+};
+
+// The saved color, or one made from the code so a route always looks the same
+export const getRouteColor = (route) => {
+    if (/^#[0-9A-F]{6}$/i.test(route.route_color || '')) return route.route_color;
+    const code = route.route_code || 'DEFAULT';
+    let hash = 0;
+    for (let i = 0; i < code.length; i++) hash = code.charCodeAt(i) + ((hash << 5) - hash);
+    return '#' + [0, 8, 16].map(shift => ((hash >> shift) & 0xFF).toString(16).padStart(2, '0')).join('');
+};
+
 // ---------- COORDINATE PARSING ----------
 export const extractCoordinates = (geometry) => {
     if (!geometry) return [];
@@ -74,19 +96,9 @@ export const calculateRegion = (coordinates, includeUserLocation = null, padding
 };
 
 // ---------- ROUTE METADATA ----------
-export const calculateFare = (lengthMeters) => {
-    if (!lengthMeters) return '₱12-15';
-    const lengthKm = lengthMeters / 1000;
-    const baseFare = 12, ratePerKm = 2, freeKm = 5;
-    let fare = baseFare;
-    if (lengthKm > freeKm) fare += Math.ceil((lengthKm - freeKm) * ratePerKm);
-    const minFare = Math.max(12, fare - 3);
-    const maxFare = fare + 3;
-    return `₱${minFare}-${maxFare}`;
-};
-
+// Estimate from route length at 20 km/h; null when the length is unknown.
 export const calculateTravelTime = (lengthMeters) => {
-    if (!lengthMeters) return '45-60 min';
+    if (!lengthMeters) return null;
     const lengthKm = lengthMeters / 1000;
     const estimatedMinutes = Math.round((lengthKm / 20) * 60);
     const minTime = Math.max(15, estimatedMinutes - 15);
