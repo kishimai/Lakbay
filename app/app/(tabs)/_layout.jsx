@@ -51,7 +51,7 @@ export default function TabsLayout() {
                         }}
                     />
                 </Tabs>
-                <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+                <StatusBar barStyle="dark-content" />
             </>
         );
     }
@@ -59,7 +59,7 @@ export default function TabsLayout() {
     // For passengers/guests, NO bottom tabs - screens will handle their own navigation
     return (
         <>
-            <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+            <StatusBar barStyle="dark-content" />
 
             <Tabs
                 screenOptions={{

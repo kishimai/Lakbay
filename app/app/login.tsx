@@ -15,9 +15,8 @@ import {
     TouchableWithoutFeedback,
 } from "react-native";
 import { supabase } from "../lib/supabase";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import * as Linking from "expo-linking";
-import { useIsFocused } from "@react-navigation/native";
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from "../lib/useProfile";
 import { Feather } from "@expo/vector-icons";

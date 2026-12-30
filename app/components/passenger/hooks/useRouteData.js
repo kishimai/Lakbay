@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useReducer } from 'react';
 import { Alert, Animated } from 'react-native';
 import { getCurrentPositionAsync, requestForegroundPermissionsAsync, watchPositionAsync, Accuracy } from 'expo-location';
 import { supabase } from '../../../lib/supabase';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { SCREEN_HEIGHT, DEFAULT_REGION, ROUTES_PAGE_SIZE, MAX_ROUTES_SHOWN } from '../constants';
 import {

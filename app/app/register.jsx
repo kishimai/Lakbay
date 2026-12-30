@@ -16,11 +16,10 @@ import {
     ActivityIndicator,
 } from "react-native";
 import { supabase } from "../lib/supabase";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from "../lib/useProfile";
 import { setCachedProfile } from "../lib/profileCache";
-import { useIsFocused } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 
 const { height } = Dimensions.get("window");
