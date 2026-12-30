@@ -64,14 +64,14 @@ export const findBestTrip = (routes, origin, destination) => {
                 alight: findNearestStop(destination, stops),
             };
         })
-        .filter(c => c.board.distance <= MAX_WALK * 2 || c.alight.distance <= MAX_WALK * 2);
+        .filter(c => c.board.distance <= MAX_WALK || c.alight.distance <= MAX_WALK);
     candidates.forEach(c => { c.travelled = measureRide(c.stops); });
 
     let bestSingle = null;
     for (const { route, stops, board, alight, travelled } of candidates) {
         if (alight.index <= board.index) continue;
+        if (board.distance > MAX_WALK || alight.distance > MAX_WALK) continue;
         const walk = board.distance + alight.distance;
-        if (walk > MAX_WALK * 2) continue;
         const ride = travelled[alight.index] - travelled[board.index];
         if (isBetter(walk, ride, bestSingle)) {
             bestSingle = {

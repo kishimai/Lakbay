@@ -49,3 +49,9 @@ test('names a stop only after a mapped place close to it', () => {
     assert.equal(findPlaceName(at(14.61, 121), places), null);
     assert.equal(findPlaceName(at(14.61, 121), undefined), null);
 });
+
+test('keeps the walk at each end within the limit', () => {
+    // About 2.8 km to the route, although the destination is right on it
+    assert.equal(findBestTrip([eastbound], at(14.625, 121.00), at(14.60, 121.03)), null);
+    assert.equal(findBestTrip([eastbound], at(14.60, 121.00), at(14.625, 121.03)), null);
+});
