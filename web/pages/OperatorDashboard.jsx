@@ -4,6 +4,7 @@ import AccountManagement from "../src/AccountManagement";
 import { RouteManager } from "../src/RouteManager.jsx";
 import { RegionManagement } from "../src/RegionManagement.jsx";
 import { DataQuality } from "../src/DataQuality";
+import { ContributorReview } from "../src/ContributorReview";
 
 export function OperatorDashboard({ profile }) {
     const { signOut } = useProfile(); // Get signOut from context
@@ -12,6 +13,7 @@ export function OperatorDashboard({ profile }) {
     const operatorTabs = [
         { id: "summary", label: "Summary" },
         { id: "route-overview", label: "Route Overview" },
+        { id: "contributor-review", label: "Contributor Review" },
         { id: "driver-onboarding", label: "Driver Onboarding" },
         { id: "support-tickets", label: "Support Tickets" },
         { id: "data-quality", label: "Data Quality" },
@@ -50,6 +52,8 @@ export function OperatorDashboard({ profile }) {
                 );
             case "region-management":
                 return <RegionManagement />;
+            case "contributor-review":
+                return <ContributorReview />;
             case "data-quality":
                 return <DataQuality />;
             default:
