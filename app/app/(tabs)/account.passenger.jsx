@@ -80,7 +80,9 @@ export default function PassengerAccount() {
         }
 
         try {
-            // Fetch passenger record (includes total_trips)
+            setError(null);
+
+            // Fetch passenger record (includes total_trips and points)
             const { data: passenger, error: passengerError } = await supabase
                 .from('passengers')
                 .select('*')
@@ -213,12 +215,10 @@ export default function PassengerAccount() {
         );
     }
 
-    // Stats (trips from passengerData, others still placeholders)
+    // A dash means the value could not be loaded, which is different from zero.
     const stats = {
-        trips: passengerData?.total_trips || 0,
-        points: 847,
-        streak: 5,
-        level: 2,
+        trips: passengerData?.total_trips ?? '–',
+        points: passengerData?.points ?? '–',
     };
 
     return (
@@ -250,17 +250,22 @@ export default function PassengerAccount() {
                             <Feather name="home" size={20} color={COLORS.primary} />
                         </TouchableOpacity>
                     </View>
-                    <View style={styles.levelBadge}>
-                        <Text style={styles.levelText}>Lvl {stats.level}</Text>
-                    </View>
                 </Animated.View>
 
                 {/* Stats Cards */}
                 <Animated.View style={[styles.statsGrid, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                     <StatCard icon="star" value={stats.points} label="Points" color={COLORS.primary} />
-                    <StatCard icon="zap" value={stats.streak} label="Day streak" color={COLORS.warning} />
                     <StatCard icon="navigation" value={stats.trips} label="Trips" color={COLORS.accent} />
                 </Animated.View>
+
+                {error && (
+                    <View style={styles.errorCard} accessibilityRole="alert">
+                        <Text style={styles.errorCardText}>{"Couldn't load your latest trip data."}</Text>
+                        <TouchableOpacity onPress={onRefresh} accessibilityRole="button" hitSlop={12}>
+                            <Text style={styles.seeAll}>Try again</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
 
                 {/* ===== CONTRIBUTOR SECTION ===== */}
                 {!isGuest && profile?.is_contributor ? (
@@ -311,7 +316,7 @@ export default function PassengerAccount() {
                     {recentActivity.length === 0 ? (
                         <View style={styles.emptyActivity}>
                             <Feather name="clock" size={32} color={COLORS.text.tertiary} />
-                            <Text style={styles.emptyText}>No recent activity</Text>
+                            <Text style={styles.emptyText}>{error ? 'Activity unavailable' : 'No recent activity'}</Text>
                         </View>
                     ) : (
                         <View style={styles.activityList}>
@@ -505,17 +510,19 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    levelBadge: {
-        alignSelf: 'flex-start',
-        backgroundColor: `${COLORS.primary}10`,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 16,
+    errorCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginHorizontal: 20,
+        padding: 16,
+        borderRadius: 14,
+        backgroundColor: `${COLORS.error}10`,
     },
-    levelText: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: COLORS.primary,
+    errorCardText: {
+        flex: 1,
+        fontSize: 14,
+        color: COLORS.text.primary,
     },
 
     statsGrid: {
