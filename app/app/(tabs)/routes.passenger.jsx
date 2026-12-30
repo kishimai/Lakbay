@@ -24,8 +24,10 @@ import { DEFAULT_REGION, SCREEN_HEIGHT, MAX_ROUTES_SHOWN } from '../../component
 import { Button, IconButton, Message, Notice, RouteBadge } from '../../components/ui';
 import { COLORS, PLACE_COLORS, RADIUS, SHADOW, SPACE, TYPE } from '../../components/theme';
 import { useRouteData } from '../../components/passenger/hooks/useRouteData';
+import { isShortTrip, useTrip } from '../../components/passenger/hooks/useTrip';
 import { findBestTrip, findPlaceName } from '../../components/passenger/directions';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../providers/AuthProvider';
 
 // ---------- CUSTOM MAP STYLE ----------
 const reducedMapStyle = [
@@ -295,7 +297,7 @@ const MapRoutes = React.memo(({
     );
 });
 
-const DirectionsHeader = React.memo(({ top, onBack, startText, endText, onGo, isLoading }) => (
+const DirectionsHeader = React.memo(({ top, onBack, startText, endText, onGo, isLoading, canGo }) => (
     <View style={[styles.directionsHeader, { top }]}>
         <IconButton icon="arrow-left" label="Close directions" floating onPress={onBack} />
         <View style={styles.directionsCard}>
@@ -309,7 +311,25 @@ const DirectionsHeader = React.memo(({ top, onBack, startText, endText, onGo, is
                     <Text style={styles.locationText} numberOfLines={1}>{endText || 'Destination'}</Text>
                 </View>
             </View>
-            <Button label="Go" onPress={onGo} busy={isLoading} style={styles.goButton} />
+            <Button label="Go" onPress={onGo} busy={isLoading} disabled={!canGo} style={styles.goButton} />
+        </View>
+    </View>
+));
+
+const TripHeader = React.memo(({ top, trip, backIcon, backLabel, onBack, onFinish, onCancel, busy }) => (
+    <View style={[styles.directionsHeader, { top }]}>
+        <IconButton icon={backIcon} label={backLabel} floating onPress={onBack} />
+        <View style={[styles.directionsCard, styles.tripCard]}>
+            <View>
+                <Text style={styles.rowTitle} numberOfLines={1}>Trip to {trip.destination_name}</Text>
+                <Text style={styles.rowText}>
+                    Started at {new Date(trip.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                </Text>
+            </View>
+            <View style={styles.tripActions}>
+                <Button label="Cancel" accessibilityLabel="Cancel trip" variant="secondary" onPress={onCancel} disabled={busy} style={styles.tripButton} />
+                <Button label="Finish trip" onPress={onFinish} busy={busy} style={styles.tripButton} />
+            </View>
         </View>
     </View>
 ));
@@ -385,6 +405,8 @@ export default function PassengerRoutes() {
         loadRoutes,
     } = useRouteData();
 
+    const { session } = useAuth();
+    const { trip, busy: tripBusy, startTrip, finishTrip, cancelTrip } = useTrip(session);
     const [mode, setMode] = useState('routes');
     const [startText, setStartText] = useState('');
     const [endText, setEndText] = useState('');
@@ -683,6 +705,67 @@ export default function PassengerRoutes() {
         prevSelectedLocationRef.current = null;
     }, []);
 
+    // ---------- Trips ----------
+    const beginTrip = useCallback(async () => {
+        try {
+            await startTrip(endText, directionsSegments.map(segment => segment.routeId));
+        } catch (err) {
+            console.error('Could not start the trip:', err);
+            Alert.alert("Couldn't start the trip", 'Check your connection and try again.');
+        }
+    }, [startTrip, endText, directionsSegments]);
+
+    const handleGo = useCallback(() => {
+        if (!session) {
+            Alert.alert('Sign in to start a trip', 'Finished trips add points to your account.', [
+                { text: 'Not now', style: 'cancel' },
+                { text: 'Sign in', onPress: () => router.push('/login') },
+            ]);
+        } else if (trip) {
+            Alert.alert('Start a new trip?', `Your trip to ${trip.destination_name} is still open. It will be cancelled and earn no points.`, [
+                { text: 'Keep it', style: 'cancel' },
+                { text: 'Start new trip', onPress: beginTrip },
+            ]);
+        } else {
+            beginTrip();
+        }
+    }, [session, trip, beginTrip]);
+
+    const endTrip = useCallback(async (finish) => {
+        try {
+            const finished = await (finish ? finishTrip() : cancelTrip());
+            exitDirectionsMode();
+            if (!finish) return;
+            Alert.alert(
+                'Trip finished',
+                finished.points_awarded > 0
+                    ? `You earned ${finished.points_awarded} points.${session?.user?.email ? '' : ' Create an account to keep them.'}`
+                    : 'This trip did not earn points.'
+            );
+        } catch (err) {
+            console.error('Could not end the trip:', err);
+            Alert.alert("Couldn't end the trip", 'Your trip is still open. Check your connection and try again.');
+        }
+    }, [finishTrip, cancelTrip, exitDirectionsMode, session]);
+
+    const handleFinishTrip = useCallback(() => {
+        if (!isShortTrip(trip)) {
+            endTrip(true);
+            return;
+        }
+        Alert.alert('Finish already?', 'Trips shorter than 3 minutes do not earn points.', [
+            { text: 'Keep going', style: 'cancel' },
+            { text: 'Finish anyway', onPress: () => endTrip(true) },
+        ]);
+    }, [trip, endTrip]);
+
+    const handleCancelTrip = useCallback(() => {
+        Alert.alert('Cancel this trip?', 'It will not earn points.', [
+            { text: 'Keep going', style: 'cancel' },
+            { text: 'Cancel trip', style: 'destructive', onPress: () => endTrip(false) },
+        ]);
+    }, [endTrip]);
+
     const handleRetryConnection = useCallback(() => loadRoutes(true), [loadRoutes]);
     const goHome = useCallback(() => {
         if (mode === 'directions') exitDirectionsMode();
@@ -698,14 +781,28 @@ export default function PassengerRoutes() {
     }, [state.routes, state.activeRoute]);
     const shouldHideRoutes = useMemo(() => walkingPaths.length > 0, [walkingPaths]);
 
+    // Directions to somewhere else keep their own header, with its Go button
+    const showTrip = trip && (mode !== 'directions' || endText === trip.destination_name);
+
     if (state.loading) return <LoadingScreen />;
 
     return (
         <View style={styles.container}>
             <StatusBar barStyle="dark-content" />
-            {mode === 'directions' ? (
+            {showTrip ? (
+                <TripHeader
+                    top={floatingTop}
+                    trip={trip}
+                    backIcon={mode === 'directions' ? 'arrow-left' : 'home'}
+                    backLabel={mode === 'directions' ? 'Close directions' : 'Go to home'}
+                    onBack={goHome}
+                    onFinish={handleFinishTrip}
+                    onCancel={handleCancelTrip}
+                    busy={tripBusy}
+                />
+            ) : mode === 'directions' ? (
                 <DirectionsHeader top={floatingTop} onBack={exitDirectionsMode} startText={startText} endText={endText}
-                                  onGo={() => {}} isLoading={directionsLoading} />
+                                  onGo={handleGo} isLoading={directionsLoading || tripBusy} canGo={directionsSegments.length > 0} />
             ) : (
                 <>
                     <IconButton icon="home" label="Go to home" floating onPress={goHome} style={[styles.homeButton, { top: floatingTop }]} />
@@ -852,6 +949,9 @@ const styles = StyleSheet.create({
     location: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: 2 },
     locationText: { flex: 1, ...TYPE.small, color: COLORS.text.primary },
     goButton: { minHeight: 44 },
+    tripCard: { flexDirection: 'column', alignItems: 'stretch' },
+    tripActions: { flexDirection: 'row', gap: SPACE.sm },
+    tripButton: { flex: 1, minHeight: 44, paddingHorizontal: SPACE.sm },
 
     // Map markers
     userLocationMarker: { width: 20, height: 20, borderRadius: RADIUS.full, borderWidth: 2, borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft, justifyContent: 'center', alignItems: 'center' },

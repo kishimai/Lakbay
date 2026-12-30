@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useAuth } from '../../providers/AuthProvider';
 import { useProfile } from "../../lib/useProfile";
 import { Feather } from "@expo/vector-icons";
@@ -41,10 +41,11 @@ export default function PassengerAccount() {
 
     // State for passenger-specific data
     const [passengerData, setPassengerData] = useState(null);
-    const [recentActivity, setRecentActivity] = useState([]);
+    const [recentTrips, setRecentTrips] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     // Animations
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -80,27 +81,16 @@ export default function PassengerAccount() {
             if (passengerError) throw passengerError;
             setPassengerData(passenger);
 
-            // Fetch recent passenger events (board/alight) – limit 5
-            const { data: events, error: eventsError } = await supabase
-                .from('passenger_events')
-                .select('*, routes(route_code)')
+            const { data: trips, error: tripsError } = await supabase
+                .from('trips')
+                .select('id, destination_name, points_awarded, ended_at')
                 .eq('passenger_id', session.user.id)
-                .order('recorded_at', { ascending: false })
+                .eq('status', 'completed')
+                .order('ended_at', { ascending: false })
                 .limit(5);
 
-            if (eventsError) throw eventsError;
-
-            // Transform events for display
-            const formatted = events.map(event => ({
-                id: event.id,
-                type: event.event_type,
-                routeCode: event.routes?.route_code || 'Unknown',
-                time: timeAgo(event.recorded_at),
-                location: event.location,
-                icon: event.event_type === 'board' ? 'log-in' : 'log-out',
-                color: event.event_type === 'board' ? COLORS.success : COLORS.warning,
-            }));
-            setRecentActivity(formatted);
+            if (tripsError) throw tripsError;
+            setRecentTrips(trips);
         } catch (err) {
             console.error('Error fetching passenger data:', err);
             setError(err.message);
@@ -110,10 +100,10 @@ export default function PassengerAccount() {
         }
     }, [session, isGuest]);
 
-    // Initial load
-    useEffect(() => {
+    // This tab stays open in the background, so load again after a trip
+    useFocusEffect(useCallback(() => {
         fetchPassengerData();
-    }, [fetchPassengerData]);
+    }, [fetchPassengerData]));
 
     const onRefresh = useCallback(() => {
         setRefreshing(true);
@@ -135,6 +125,32 @@ export default function PassengerAccount() {
                         router.replace("/login");
                     }
                 }
+            ]
+        );
+    };
+
+    const deleteAccount = async () => {
+        setDeleting(true);
+        const { error: deleteError } = await supabase.rpc('delete_own_account');
+        if (deleteError) {
+            console.error('Could not delete the account:', deleteError);
+            setDeleting(false);
+            Alert.alert("Couldn't delete your account", 'Nothing was deleted. Check your connection and try again.');
+            return;
+        }
+        // The account is gone, so only this phone's copy of the session is left to clear
+        await supabase.auth.signOut({ scope: 'local' });
+        router.replace("/login");
+        Alert.alert('Account deleted', 'Your account and trips have been removed.');
+    };
+
+    const handleDeleteAccount = () => {
+        Alert.alert(
+            'Delete your account?',
+            'This permanently removes your profile, points, trips and pending suggestions. Routes and places that were already approved stay on the map without your name. This cannot be undone.',
+            [
+                { text: 'Keep account', style: 'cancel' },
+                { text: 'Delete account', style: 'destructive', onPress: deleteAccount },
             ]
         );
     };
@@ -227,23 +243,27 @@ export default function PassengerAccount() {
                         <Feather name="chevron-right" size={20} color={COLORS.primary} />
                     </TouchableOpacity>
 
-                    {/* Recent activity */}
-                    <SectionHeader title="Recent activity" />
-                    {recentActivity.length === 0 ? (
-                        <Message icon="clock" text={error ? 'Activity unavailable' : 'No recent activity'} />
+                    <SectionHeader title="Recent trips" />
+                    {recentTrips.length === 0 ? (
+                        <Message
+                            icon="navigation"
+                            text={error ? 'Trips unavailable' : 'No trips yet. Find a destination and tap Go to start one.'}
+                        />
                     ) : (
-                        recentActivity.map((item) => (
-                            <ActivityRow
-                                key={item.id}
-                                icon={item.icon}
-                                title={item.type === 'board' ? `Boarded ${item.routeCode}` : `Alighted from ${item.routeCode}`}
-                                time={item.time}
-                                color={item.color}
-                            />
+                        recentTrips.map((trip) => (
+                            <View key={trip.id} style={styles.tripRow}>
+                                <Feather name="navigation" size={20} color={COLORS.primary} />
+                                <View style={styles.flex}>
+                                    <Text style={styles.cardTitle}>{trip.destination_name}</Text>
+                                    <Text style={styles.cardSubtitle}>{timeAgo(trip.ended_at)}</Text>
+                                </View>
+                                <Text style={styles.tripPoints}>+{trip.points_awarded} points</Text>
+                            </View>
                         ))
                     )}
 
-                    <Button label="Sign out" icon="log-out" variant="danger" onPress={handleSignOut} style={styles.signOut} />
+                    <Button label="Sign out" icon="log-out" variant="secondary" onPress={handleSignOut} style={styles.signOut} disabled={deleting} />
+                    <Button label="Delete account" variant="danger" onPress={handleDeleteAccount} busy={deleting} style={styles.deleteAccount} />
                     <Text style={styles.version}>Lakbay v1.0</Text>
                 </Animated.View>
             </ScrollView>
@@ -258,16 +278,6 @@ const StatCard = ({ icon, value, label }) => (
         <Feather name={icon} size={20} color={COLORS.primary} />
         <Text style={styles.statValue}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
-    </View>
-);
-
-const ActivityRow = ({ icon, title, time, color }) => (
-    <View style={styles.activityRow}>
-        <Feather name={icon} size={20} color={color} />
-        <View style={styles.flex}>
-            <Text style={styles.cardTitle}>{title}</Text>
-            <Text style={styles.cardSubtitle}>{time}</Text>
-        </View>
     </View>
 );
 
@@ -299,8 +309,10 @@ const styles = StyleSheet.create({
     contributorCard: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, marginVertical: SPACE.lg, padding: SPACE.lg, borderRadius: RADIUS.lg, backgroundColor: COLORS.primarySoft },
     cardTitle: { ...TYPE.bodyStrong, color: COLORS.text.primary },
     cardSubtitle: { ...TYPE.small, color: COLORS.text.secondary, marginTop: 2 },
-    activityRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, paddingVertical: SPACE.md, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+    tripRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg, paddingVertical: SPACE.md, borderBottomWidth: 1, borderBottomColor: COLORS.border },
 
+    tripPoints: { ...TYPE.label, color: COLORS.primary },
     signOut: { marginTop: SPACE.xxl },
+    deleteAccount: { marginTop: SPACE.md },
     version: { ...TYPE.caption, color: COLORS.text.secondary, textAlign: 'center', marginTop: SPACE.lg },
 });
