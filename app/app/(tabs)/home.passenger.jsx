@@ -30,42 +30,10 @@ const COLORS = {
     },
     surface: "#F9FAFB",
     accent: "#10B981",
-    live: "#EF4444",
     border: {
         light: "#F3F4F6",
     },
 };
-
-const AnimatedJeepCard = React.memo(({ jeep, onPress, fadeAnim }) => {
-    const jeepCardScale = useRef(new Animated.Value(1)).current;
-    const handlePressIn = useCallback(() => {
-        Animated.spring(jeepCardScale, { toValue: 0.96, useNativeDriver: true, friction: 8 }).start();
-    }, []);
-    const handlePressOut = useCallback(() => {
-        Animated.spring(jeepCardScale, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
-    }, []);
-    return (
-        <Animated.View style={[styles.jeepCard, { transform: [{ scale: jeepCardScale }], opacity: fadeAnim }]}>
-            <TouchableOpacity activeOpacity={0.9} onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress}>
-                <View style={styles.routeBadge}>
-                    <Text style={styles.routeCode}>{jeep.route}</Text>
-                </View>
-                <View style={styles.jeepDetails}>
-                    <View style={styles.jeepDetail}>
-                        <Feather name="map-pin" size={12} color={COLORS.text.secondary} />
-                        <Text style={styles.jeepDetailText}>{jeep.distance}</Text>
-                    </View>
-                    <View style={styles.jeepDetail}>
-                        <Feather name="clock" size={12} color={COLORS.text.secondary} />
-                        <Text style={[styles.arrivalText, jeep.arrival === 'Now' && styles.arrivalNow]}>
-                            {jeep.arrival}
-                        </Text>
-                    </View>
-                </View>
-            </TouchableOpacity>
-        </Animated.View>
-    );
-});
 
 export default function PassengerHome() {
     const { session } = useAuth();
@@ -78,17 +46,10 @@ export default function PassengerHome() {
     const searchTimeout = useRef(null);
     const latestQuery = useRef('');
 
-    // Live data: nearby routes
+    // Nearby routes. Status: 'loading' | 'ready' | 'denied' | 'error'
     const [nearbyRoutes, setNearbyRoutes] = useState([]);
-    const [loadingNearby, setLoadingNearby] = useState(false);
-    const [userCoords, setUserCoords] = useState(null);
-
-    // Static data (example for live jeeps – can be replaced later)
-    const liveJeeps = [
-        { id: 1, route: "12A", distance: "0.8 km", capacity: "12/20", arrival: "3 min" },
-        { id: 2, route: "8B", distance: "1.2 km", capacity: "5/20", arrival: "Now" },
-        { id: 3, route: "5C", distance: "2.1 km", capacity: "18/20", arrival: "7 min" },
-    ];
+    const [nearbyStatus, setNearbyStatus] = useState('loading');
+    const isMounted = useRef(true);
 
     // Animations
     const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -111,60 +72,46 @@ export default function PassengerHome() {
     }, []);
 
     // --- Location and nearby routes fetching ---
-    useEffect(() => {
-        let isMounted = true;
-
-        const getUserLocationAndFetchRoutes = async () => {
-            try {
-                const { status } = await Location.requestForegroundPermissionsAsync();
-                if (status !== 'granted') {
-                    console.log('Location permission denied');
-                    return;
-                }
-
-                const location = await Location.getCurrentPositionAsync({});
-                const coords = {
-                    latitude: location.coords.latitude,
-                    longitude: location.coords.longitude,
-                };
-                if (isMounted) setUserCoords(coords);
-
-                setLoadingNearby(true);
-                const { data, error } = await supabase
-                    .rpc('get_nearby_routes', {
-                        user_lng: coords.longitude,
-                        user_lat: coords.latitude,
-                        radius_meters: 2000, // 2 km radius
-                    });
-
-                if (error) throw error;
-
-                if (isMounted) {
-                    const formatted = (data || []).map(route => ({
-                        id: route.id,
-                        code: route.route_code,
-                        // UI fields (customize as needed)
-                        destination: route.route_code, // fallback – replace with region name if available
-                        time: route.distance < 1000
-                            ? `${Math.round(route.distance)} m`
-                            : `${(route.distance / 1000).toFixed(1)} km`,
-                        fare: '₱13', // static – adjust if you have fare data
-                        capacity: 'Moderate', // static – or derive from passenger_usage_score
-                    }));
-                    setNearbyRoutes(formatted);
-                }
-            } catch (err) {
-                console.error('Error fetching nearby routes:', err);
-                Alert.alert('Error', 'Could not load nearby routes');
-            } finally {
-                if (isMounted) setLoadingNearby(false);
+    const loadNearbyRoutes = useCallback(async () => {
+        setNearbyStatus('loading');
+        try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                if (isMounted.current) setNearbyStatus('denied');
+                return;
             }
-        };
 
-        getUserLocationAndFetchRoutes();
+            const location = await Location.getCurrentPositionAsync({});
+            const { data, error } = await supabase
+                .rpc('get_nearby_routes', {
+                    user_lng: location.coords.longitude,
+                    user_lat: location.coords.latitude,
+                    radius_meters: 2000, // 2 km radius
+                });
 
-        return () => { isMounted = false; };
+            if (error) throw error;
+
+            if (isMounted.current) {
+                setNearbyRoutes((data || []).map(route => ({
+                    id: route.id,
+                    code: route.route_code,
+                    distance: route.distance < 1000
+                        ? `${Math.round(route.distance)} m away`
+                        : `${(route.distance / 1000).toFixed(1)} km away`,
+                })));
+                setNearbyStatus('ready');
+            }
+        } catch (err) {
+            console.error('Error fetching nearby routes:', err);
+            if (isMounted.current) setNearbyStatus('error');
+        }
     }, []);
+
+    useEffect(() => {
+        isMounted.current = true;
+        loadNearbyRoutes();
+        return () => { isMounted.current = false; };
+    }, [loadNearbyRoutes]);
 
     const handlePressIn = useCallback((anim) => {
         Animated.spring(anim, { toValue: 0.96, useNativeDriver: true, friction: 8 }).start();
@@ -267,7 +214,7 @@ export default function PassengerHome() {
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+            <StatusBar barStyle="dark-content" />
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Header */}
                 <View style={styles.headerSection}>
@@ -278,6 +225,8 @@ export default function PassengerHome() {
                         </Animated.View>
                         <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
                             <TouchableOpacity
+                                accessibilityRole="button"
+                                accessibilityLabel="Account"
                                 style={styles.accountButton}
                                 onPress={navigateToAccount}
                                 onPressIn={() => handlePressIn(buttonScale)}
@@ -297,6 +246,7 @@ export default function PassengerHome() {
                     <View style={styles.searchInputWrapper}>
                         <Feather name="search" size={18} color={COLORS.text.secondary} />
                         <TextInput
+                            accessibilityLabel="Search for a destination"
                             style={styles.searchInput}
                             placeholder="Where to?"
                             placeholderTextColor={COLORS.text.secondary}
@@ -321,7 +271,7 @@ export default function PassengerHome() {
                         <View style={styles.modalContent}>
                             <View style={styles.modalHeader}>
                                 <Text style={styles.modalTitle}>Select a place</Text>
-                                <TouchableOpacity onPress={handleCloseModal}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={handleCloseModal}>
                                     <Feather name="x" size={24} color={COLORS.text.primary} />
                                 </TouchableOpacity>
                             </View>
@@ -329,7 +279,7 @@ export default function PassengerHome() {
                                 data={poiResults}
                                 keyExtractor={(item) => item.id}
                                 renderItem={({ item }) => (
-                                    <TouchableOpacity style={styles.poiItem} onPress={() => handleSelectPOI(item)}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.type}`} accessibilityHint="Gets directions to this place" style={styles.poiItem} onPress={() => handleSelectPOI(item)}>
                                         <Feather name="map-pin" size={20} color={COLORS.primary} />
                                         <View style={styles.poiInfo}>
                                             <Text style={styles.poiName}>{item.name}</Text>
@@ -345,21 +295,6 @@ export default function PassengerHome() {
                     </View>
                 </Modal>
 
-                {/* Live Jeeps (static for now) */}
-                <Animated.View style={[styles.section, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-                    <View style={styles.sectionHeader}>
-                        <View style={styles.sectionTitleRow}>
-                            <Feather name="navigation" size={16} color={COLORS.live} />
-                            <Text style={styles.sectionTitle}>Live Jeeps</Text>
-                        </View>
-                    </View>
-                    <View style={styles.liveJeepsGrid}>
-                        {liveJeeps.map(jeep => (
-                            <AnimatedJeepCard key={jeep.id} jeep={jeep} onPress={navigateToRoutes} fadeAnim={fadeAnim} />
-                        ))}
-                    </View>
-                </Animated.View>
-
                 {/* Routes Near You (live data) */}
                 <Animated.View style={[styles.section, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
                     <View style={styles.sectionHeader}>
@@ -368,6 +303,8 @@ export default function PassengerHome() {
                             <Text style={styles.sectionTitle}>Routes Near You</Text>
                         </View>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="See all routes"
                             onPress={navigateToRoutes}
                             onPressIn={() => handlePressIn(buttonScale)}
                             onPressOut={() => handlePressOut(buttonScale)}
@@ -379,14 +316,25 @@ export default function PassengerHome() {
                         </TouchableOpacity>
                     </View>
 
-                    {loadingNearby ? (
+                    {nearbyStatus === 'loading' ? (
                         <View style={styles.loadingNearby}>
                             <ActivityIndicator size="small" color={COLORS.primary} />
                             <Text style={styles.loadingNearbyText}>Finding routes near you...</Text>
                         </View>
+                    ) : nearbyStatus !== 'ready' ? (
+                        <View style={styles.emptyNearby} accessibilityRole="alert">
+                            <Text style={styles.emptyNearbyText}>
+                                {nearbyStatus === 'denied'
+                                    ? 'Allow location access to see routes near you.'
+                                    : "Couldn't load nearby routes."}
+                            </Text>
+                            <TouchableOpacity style={styles.retryButton} onPress={loadNearbyRoutes} accessibilityRole="button">
+                                <Text style={styles.retryButtonText}>Try again</Text>
+                            </TouchableOpacity>
+                        </View>
                     ) : nearbyRoutes.length === 0 ? (
                         <View style={styles.emptyNearby}>
-                            <Text style={styles.emptyNearbyText}>No routes nearby</Text>
+                            <Text style={styles.emptyNearbyText}>No routes within 2 km of you</Text>
                         </View>
                     ) : (
                         nearbyRoutes.map((route, index) => (
@@ -395,6 +343,9 @@ export default function PassengerHome() {
                                 style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: cardAnimations[index] || 1 }] }}
                             >
                                 <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Route ${route.code}, ${route.time} away`}
+                                    accessibilityHint="Opens the routes map"
                                     style={styles.routeCard}
                                     onPress={navigateToRoutes}
                                     onPressIn={() => handleCardPressIn(index)}
@@ -406,13 +357,7 @@ export default function PassengerHome() {
                                         <Text style={styles.routeCode}>{route.code}</Text>
                                     </View>
                                     <View style={styles.routeInfo}>
-                                        <Text style={styles.routeDestination}>{route.destination}</Text>
-                                        <View style={styles.routeMeta}>
-                                            <Text style={styles.routeTime}>{route.time}  •  {route.fare}</Text>
-                                            <View style={[styles.capacityTag, route.capacity === 'Light' && styles.capacityLight, route.capacity === 'Heavy' && styles.capacityHeavy]}>
-                                                <Text style={styles.capacityTagText}>{route.capacity}</Text>
-                                            </View>
-                                        </View>
+                                        <Text style={styles.routeDistance}>{route.distance}</Text>
                                     </View>
                                 </TouchableOpacity>
                             </Animated.View>
@@ -424,6 +369,8 @@ export default function PassengerHome() {
                 {isGuest && (
                     <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Sign up to save routes"
                             style={styles.guestSection}
                             onPress={() => router.push('/register')}
                             onPressIn={() => handlePressIn(buttonScale)}
@@ -570,20 +517,6 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         color: COLORS.text.primary,
     },
-    liveJeepsGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        paddingHorizontal: 20,
-        gap: 12,
-    },
-    jeepCard: {
-        width: '48%',
-        backgroundColor: COLORS.surface,
-        borderRadius: 12,
-        padding: 12,
-        borderWidth: 1,
-        borderColor: 'rgba(0, 0, 0, 0.02)',
-    },
     routeBadge: {
         paddingHorizontal: 10,
         paddingVertical: 4,
@@ -591,32 +524,11 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         minWidth: 44,
         alignItems: 'center',
-        marginBottom: 12,
     },
     routeCode: {
         fontSize: 14,
         fontWeight: '700',
         color: COLORS.primary,
-    },
-    jeepDetails: {
-        gap: 6,
-    },
-    jeepDetail: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    jeepDetailText: {
-        fontSize: 12,
-        color: COLORS.text.secondary,
-    },
-    arrivalText: {
-        fontSize: 12,
-        color: COLORS.text.secondary,
-    },
-    arrivalNow: {
-        color: COLORS.live,
-        fontWeight: '600',
     },
     routeCard: {
         flexDirection: 'row',
@@ -630,37 +542,9 @@ const styles = StyleSheet.create({
         flex: 1,
         marginLeft: 16,
     },
-    routeDestination: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: COLORS.text.primary,
-        marginBottom: 4,
-    },
-    routeMeta: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-    },
-    routeTime: {
+    routeDistance: {
         fontSize: 14,
         color: COLORS.text.secondary,
-    },
-    capacityTag: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-        borderRadius: 6,
-    },
-    capacityLight: {
-        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    },
-    capacityHeavy: {
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    },
-    capacityTagText: {
-        fontSize: 12,
-        color: COLORS.accent,
-        fontWeight: '600',
     },
     loadingNearby: {
         paddingVertical: 20,
@@ -679,6 +563,18 @@ const styles = StyleSheet.create({
     emptyNearbyText: {
         fontSize: 14,
         color: COLORS.text.secondary,
+    },
+    retryButton: {
+        marginTop: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        borderRadius: 12,
+        backgroundColor: 'rgba(57, 160, 237, 0.1)',
+    },
+    retryButtonText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: COLORS.primary,
     },
     guestSection: {
         flexDirection: 'row',

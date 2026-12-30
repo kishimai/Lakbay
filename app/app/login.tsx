@@ -15,7 +15,8 @@ import {
     TouchableWithoutFeedback,
 } from "react-native";
 import { supabase } from "../lib/supabase";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
+import * as Linking from "expo-linking";
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from "../lib/useProfile";
 import { Feather } from "@expo/vector-icons";
@@ -49,6 +50,7 @@ export default function Login() {
     const session = authContext?.session ?? null;
     const isLoading = authContext?.isLoading ?? false;
     const { profile, loading: profileLoading } = useProfile(session);
+    const isFocused = useIsFocused();
 
     // Animations
     const titleFade = useRef(new Animated.Value(0)).current;
@@ -97,11 +99,13 @@ export default function Login() {
 
     // Redirect only if the user is a registered (non‑guest) user
     useEffect(() => {
+        // A reset link signs the user in while this screen is still underneath
+        if (!isFocused) return;
         if (!isLoading && !profileLoading && session && profile && !profile.is_guest) {
             // User is authenticated and not a guest → go to account dashboard
             router.replace("/account.passenger");
         }
-    }, [session, profile, isLoading, profileLoading]);
+    }, [session, profile, isLoading, profileLoading, isFocused]);
 
     const dismissKeyboard = () => Keyboard.dismiss();
 
@@ -152,11 +156,13 @@ export default function Login() {
             setFormErrors({ ...formErrors, email: "Enter your email to reset your password" });
             return;
         }
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+            redirectTo: Linking.createURL("reset-password"),
+        });
         if (error) {
             Alert.alert("Unable to Send", "Could not send a reset email.");
         } else {
-            Alert.alert("Check Your Email", `If an account exists for ${email}, you will receive password reset instructions.`);
+            Alert.alert("Check Your Email", `If an account exists for ${email}, you will receive a password reset link. Open it on this phone.`);
         }
     };
 
@@ -172,7 +178,7 @@ export default function Login() {
     }
 
     return (
-        <TouchableWithoutFeedback onPress={dismissKeyboard}>
+        <TouchableWithoutFeedback accessible={false} onPress={dismissKeyboard}>
             <View style={styles.container}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardAvoid}>
                     <View style={styles.topSection}>
@@ -188,6 +194,7 @@ export default function Login() {
                                 <Text style={styles.inputLabel}>Email Address</Text>
                                 <Animated.View style={[styles.inputWrapper, emailFocused && styles.inputWrapperFocused, formErrors.email && styles.inputError, { transform: [{ scale: emailFocusAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) }] }]}>
                                     <TextInput
+                                        accessibilityLabel="Email address"
                                         placeholder="you@example.com"
                                         placeholderTextColor={COLORS.textMuted}
                                         autoCapitalize="none"
@@ -206,12 +213,13 @@ export default function Login() {
                             <View style={styles.inputGroup}>
                                 <View style={styles.passwordLabelRow}>
                                     <Text style={styles.inputLabel}>Password</Text>
-                                    <TouchableOpacity onPress={handleForgotPassword} disabled={loading}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Forgot password" onPress={handleForgotPassword} disabled={loading}>
                                         <Text style={styles.forgotPasswordText}>Forgot password?</Text>
                                     </TouchableOpacity>
                                 </View>
                                 <Animated.View style={[styles.passwordWrapper, passwordFocused && styles.inputWrapperFocused, formErrors.password && styles.inputError, { transform: [{ scale: passwordFocusAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) }] }]}>
                                     <TextInput
+                                        accessibilityLabel="Password"
                                         placeholder="Enter your password"
                                         placeholderTextColor={COLORS.textMuted}
                                         secureTextEntry={!passwordVisible}
@@ -222,7 +230,7 @@ export default function Login() {
                                         style={[styles.input, styles.passwordInput]}
                                         editable={!loading}
                                     />
-                                    <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={styles.visibilityToggle} disabled={loading}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={passwordVisible ? "Hide password" : "Show password"} onPress={() => setPasswordVisible(!passwordVisible)} style={styles.visibilityToggle} disabled={loading}>
                                         <Feather name={passwordVisible ? "eye-off" : "eye"} size={20} color={passwordFocused ? COLORS.primary : COLORS.textMuted} />
                                     </TouchableOpacity>
                                 </Animated.View>
@@ -230,7 +238,7 @@ export default function Login() {
                             </View>
 
                             <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                                <TouchableOpacity style={[styles.loginButton, loading && styles.loginButtonDisabled]} onPress={validateAndSignIn} disabled={loading} activeOpacity={0.9}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Sign in" accessibilityState={{ disabled: loading, busy: loading }} style={[styles.loginButton, loading && styles.loginButtonDisabled]} onPress={validateAndSignIn} disabled={loading} activeOpacity={0.9}>
                                     {loading ? (
                                         <View style={styles.loadingIndicator}>
                                             <View style={styles.loadingDotSmall} />

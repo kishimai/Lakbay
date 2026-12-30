@@ -16,9 +16,10 @@ import {
     ActivityIndicator,
 } from "react-native";
 import { supabase } from "../lib/supabase";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from "../lib/useProfile";
+import { setCachedProfile } from "../lib/profileCache";
 import { Feather } from "@expo/vector-icons";
 
 const { height } = Dimensions.get("window");
@@ -54,14 +55,18 @@ export default function Register() {
     const authContext = useAuth();
     const session = authContext?.session ?? null;
     const isLoading = authContext?.isLoading ?? false;
-    const { profile, loading: profileLoading, refresh: refreshProfile } = useProfile(session);
+    const { profile, loading: profileLoading } = useProfile(session);
+    const isFocused = useIsFocused();
+    const isSubmitting = useRef(false);
 
     // Redirect if already a registered user (non‑guest)
     useEffect(() => {
+        // While submitting, handleCreateAccount does the redirect once the name is saved
+        if (!isFocused || isSubmitting.current) return;
         if (!isLoading && !profileLoading && session && profile && !profile.is_guest) {
             router.replace("/account.passenger");
         }
-    }, [session, profile, isLoading, profileLoading]);
+    }, [session, profile, isLoading, profileLoading, isFocused]);
 
     // Animations (similar to login)
     const titleFade = useRef(new Animated.Value(0)).current;
@@ -124,7 +129,7 @@ export default function Register() {
         return !hasError;
     };
 
-    const handleUpgrade = async () => {
+    const handleCreateAccount = async () => {
         if (!validateForm()) return;
 
         // Button press animation
@@ -134,42 +139,64 @@ export default function Register() {
         ]).start();
 
         setLoading(true);
+        isSubmitting.current = true;
 
         try {
-            // 1. Upgrade the anonymous user to a real user with email/password
-            const { data, error: updateError } = await supabase.auth.updateUser({
-                email: email.trim(),
-                password: password,
-            });
+            const credentials = { email: email.trim(), password };
+            // Kept with the account, so useProfile can save it if email confirmation interrupts this
+            const metadata = { full_name: fullName.trim() };
+            const { data: { session: currentSession } } = await supabase.auth.getSession();
+            let user = currentSession?.user ?? null;
+            const wasGuest = !!user?.is_anonymous;
 
-            if (updateError) throw updateError;
+            // 1. Create the account. A guest session only exists once Routes has
+            //    been opened, so a fresh install signs up from scratch. A user who
+            //    is already registered here is retrying after step 2 failed.
+            if (!user || wasGuest) {
+                const { data, error } = user
+                    ? await supabase.auth.updateUser({ ...credentials, data: metadata })
+                    : await supabase.auth.signUp({ ...credentials, options: { data: metadata } });
+                if (error) throw error;
+                user = data.user;
+
+                const awaitingConfirmation = wasGuest ? user.is_anonymous : !data.session;
+                if (awaitingConfirmation) {
+                    Alert.alert("Check Your Email", `Open the link we sent to ${credentials.email} to finish creating your account.`);
+                    return;
+                }
+            }
 
             // 2. Update the profile in the `users` table
-            const { error: profileError } = await supabase
+            const updates = {
+                email: user.email || credentials.email,
+                full_name: metadata.full_name,
+                is_guest: false,
+                updated_at: new Date().toISOString(),
+            };
+            if (wasGuest) updates.upgraded_from_guest = true;
+
+            const { data: savedProfile, error: profileError } = await supabase
                 .from('users')
-                .update({
-                    email: email.trim(),
-                    full_name: fullName.trim(),
-                    is_guest: false,
-                    upgraded_from_guest: true,
-                    updated_at: new Date().toISOString(),
-                })
-                .eq('id', session.user.id);
+                .update(updates)
+                .eq('id', user.id)
+                .select()
+                .single();
 
             if (profileError) throw profileError;
 
-            // 3. Refresh the profile in context
-            await refreshProfile();
+            // 3. Share the saved profile with every screen
+            setCachedProfile(user.id, savedProfile);
 
             // 4. Redirect to account dashboard
             router.replace("/account.passenger");
         } catch (error) {
-            console.error('Upgrade error:', error);
+            console.error('Create account error:', error);
             Alert.alert(
-                "Upgrade Failed",
+                "Could Not Create Account",
                 error.message || "Could not create account. Please try again."
             );
         } finally {
+            isSubmitting.current = false;
             setLoading(false);
         }
     };
@@ -184,13 +211,13 @@ export default function Register() {
     }
 
     return (
-        <TouchableWithoutFeedback onPress={dismissKeyboard}>
+        <TouchableWithoutFeedback accessible={false} onPress={dismissKeyboard}>
             <View style={styles.container}>
                 <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardAvoid}>
                     <View style={styles.topSection}>
                         <Animated.View style={[styles.titleContainer, { opacity: titleFade, transform: [{ translateY: titleSlide }, { scale: titleScale }] }]}>
                             <Text style={styles.title}>Create Account</Text>
-                            <Text style={styles.subtitle}>Upgrade your guest account</Text>
+                            <Text style={styles.subtitle}>Start your journey with Lakbay</Text>
                         </Animated.View>
                     </View>
 
@@ -201,6 +228,7 @@ export default function Register() {
                                 <Text style={styles.inputLabel}>Full Name</Text>
                                 <Animated.View style={[styles.inputWrapper, nameFocused && styles.inputWrapperFocused, formErrors.name && styles.inputError]}>
                                     <TextInput
+                                        accessibilityLabel="Full name"
                                         placeholder="Juan Dela Cruz"
                                         placeholderTextColor={COLORS.textMuted}
                                         value={fullName}
@@ -219,6 +247,7 @@ export default function Register() {
                                 <Text style={styles.inputLabel}>Email Address</Text>
                                 <Animated.View style={[styles.inputWrapper, emailFocused && styles.inputWrapperFocused, formErrors.email && styles.inputError]}>
                                     <TextInput
+                                        accessibilityLabel="Email address"
                                         placeholder="you@example.com"
                                         placeholderTextColor={COLORS.textMuted}
                                         autoCapitalize="none"
@@ -239,6 +268,7 @@ export default function Register() {
                                 <Text style={styles.inputLabel}>Password</Text>
                                 <Animated.View style={[styles.passwordWrapper, passwordFocused && styles.inputWrapperFocused, formErrors.password && styles.inputError]}>
                                     <TextInput
+                                        accessibilityLabel="Password"
                                         placeholder="At least 6 characters"
                                         placeholderTextColor={COLORS.textMuted}
                                         secureTextEntry={!passwordVisible}
@@ -249,7 +279,7 @@ export default function Register() {
                                         style={[styles.input, styles.passwordInput]}
                                         editable={!loading}
                                     />
-                                    <TouchableOpacity onPress={() => setPasswordVisible(!passwordVisible)} style={styles.visibilityToggle} disabled={loading}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={passwordVisible ? "Hide password" : "Show password"} onPress={() => setPasswordVisible(!passwordVisible)} style={styles.visibilityToggle} disabled={loading}>
                                         <Feather name={passwordVisible ? "eye-off" : "eye"} size={20} color={passwordFocused ? COLORS.primary : COLORS.textMuted} />
                                     </TouchableOpacity>
                                 </Animated.View>
@@ -261,6 +291,7 @@ export default function Register() {
                                 <Text style={styles.inputLabel}>Confirm Password</Text>
                                 <Animated.View style={[styles.passwordWrapper, confirmFocused && styles.inputWrapperFocused, formErrors.confirm && styles.inputError]}>
                                     <TextInput
+                                        accessibilityLabel="Confirm password"
                                         placeholder="Re‑enter password"
                                         placeholderTextColor={COLORS.textMuted}
                                         secureTextEntry={!confirmVisible}
@@ -271,7 +302,7 @@ export default function Register() {
                                         style={[styles.input, styles.passwordInput]}
                                         editable={!loading}
                                     />
-                                    <TouchableOpacity onPress={() => setConfirmVisible(!confirmVisible)} style={styles.visibilityToggle} disabled={loading}>
+                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={confirmVisible ? "Hide confirmed password" : "Show confirmed password"} onPress={() => setConfirmVisible(!confirmVisible)} style={styles.visibilityToggle} disabled={loading}>
                                         <Feather name={confirmVisible ? "eye-off" : "eye"} size={20} color={confirmFocused ? COLORS.primary : COLORS.textMuted} />
                                     </TouchableOpacity>
                                 </Animated.View>
@@ -280,7 +311,7 @@ export default function Register() {
 
                             {/* Submit Button */}
                             <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                                <TouchableOpacity style={[styles.registerButton, loading && styles.registerButtonDisabled]} onPress={handleUpgrade} disabled={loading} activeOpacity={0.9}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Create account" accessibilityState={{ disabled: loading, busy: loading }} style={[styles.registerButton, loading && styles.registerButtonDisabled]} onPress={handleCreateAccount} disabled={loading} activeOpacity={0.9}>
                                     {loading ? (
                                         <ActivityIndicator size="small" color="#FFFFFF" />
                                     ) : (
@@ -295,7 +326,7 @@ export default function Register() {
                             {/* Link back to login */}
                             <View style={styles.loginLinkContainer}>
                                 <Text style={styles.loginLinkText}>Already have an account?</Text>
-                                <TouchableOpacity onPress={() => router.push("/login")} disabled={loading}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Sign in to an existing account" onPress={() => router.push("/login")} disabled={loading}>
                                     <Text style={styles.loginLink}> Sign In</Text>
                                 </TouchableOpacity>
                             </View>
