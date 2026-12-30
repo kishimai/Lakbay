@@ -12,9 +12,7 @@
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "^11.5.2",
-    "@react-native-mapbox-gl/maps": "^8.5.0",
     "@react-navigation/native": "^7.1.8",
-    "@rnmapbox/maps": "^10.2.10",
     "@supabase/supabase-js": "^2.99.0",
     "axios": "^1.13.5",
     "expo": "~54.0.33",
@@ -52,15 +50,5 @@
     "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2"
   },
-  "private": true,
-  "expo": {
-    "plugins": [
-      [
-        "@rnmapbox/maps",
-        {
-          "RNMapboxMapsVersion": "10.16.4"
-        }
-      ]
-    ]
-  }
+  "private": true
 }

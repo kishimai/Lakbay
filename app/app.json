@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "app",
-    "slug": "app",
+    "name": "Lakbay",
+    "slug": "lakbay",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "app",
+    "scheme": "lakbay",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -15,20 +15,16 @@
     },
     "ios": {
       "supportsTablet": true,
-      "config": {
-        "googleMapsApiKey": ""
-      }
+      "bundleIdentifier": "com.lakbay.app"
     },
     "android": {
+      "package": "com.lakbay.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false,
-      "config": {
-        "googleMapsApiKey": ""
-      }
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "bundler": "metro",
@@ -38,7 +34,14 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "@rnmapbox/maps"
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Lakbay uses your location to show nearby routes, give directions and place your route and stop suggestions on the map.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
