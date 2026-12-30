@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import MapView, { Polyline, Marker } from 'react-native-maps';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { router, useNavigation, useRoute } from 'expo-router';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -686,7 +686,7 @@ export default function PassengerRoutes() {
     const handleRetryConnection = useCallback(() => loadRoutes(true), [loadRoutes]);
     const goHome = useCallback(() => {
         if (mode === 'directions') exitDirectionsMode();
-        else navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home');
+        else navigation.canGoBack() ? navigation.goBack() : router.replace('/home.passenger');
     }, [mode, exitDirectionsMode, navigation]);
 
     const memoizedRegion = useMemo(() => state.mapRegion || DEFAULT_REGION, [state.mapRegion]);
@@ -702,7 +702,7 @@ export default function PassengerRoutes() {
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} translucent />
+            <StatusBar barStyle="dark-content" />
             {mode === 'directions' ? (
                 <DirectionsHeader top={floatingTop} onBack={exitDirectionsMode} startText={startText} endText={endText}
                                   onGo={() => {}} isLoading={directionsLoading} />

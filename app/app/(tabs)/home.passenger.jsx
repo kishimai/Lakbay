@@ -181,7 +181,7 @@ export default function PassengerHome() {
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+            <StatusBar barStyle="dark-content" />
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingTop: insets.top + SPACE.lg, paddingBottom: insets.bottom + SPACE.xxl }}

@@ -6,16 +6,21 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../providers/AuthProvider';
 import { useProfile } from "../../lib/useProfile";
+import { Loading } from '../../components/ui';
 import { COLORS } from '../../components/theme';
 
 const tabIcon = (name) => ({ color, size }) => <Feather name={name} color={color} size={size} />;
 
 export default function TabsLayout() {
-    const { session } = useAuth();
-    const { profile } = useProfile(session);
+    const { session, isLoading } = useAuth();
+    const { profile, error: profileError } = useProfile(session);
     const insets = useSafeAreaInsets();
 
     const isOperator = !!session && profile?.role === "operator";
+
+    // Wait to learn who this is. Swapping one set of tabs for the other later would
+    // send an operator to the passenger home screen.
+    if (isLoading || (session && !profile && !profileError)) return <Loading />;
 
     // For operators, use traditional tabs
     if (isOperator) {
@@ -61,7 +66,7 @@ export default function TabsLayout() {
                     <Tabs.Screen name="routes.passenger" options={{ href: null }} />
                     <Tabs.Screen name="account.passenger" options={{ href: null }} />
                 </Tabs>
-                <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+                <StatusBar barStyle="dark-content" />
             </>
         );
     }
@@ -69,7 +74,7 @@ export default function TabsLayout() {
     // For passengers/guests, NO bottom tabs - screens will handle their own navigation
     return (
         <>
-            <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+            <StatusBar barStyle="dark-content" />
 
             <Tabs
                 screenOptions={{

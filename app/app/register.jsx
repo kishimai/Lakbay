@@ -1,11 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { View, Text, Alert, StyleSheet } from "react-native";
 import { supabase } from "../lib/supabase";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from "../lib/useProfile";
 import { setCachedProfile } from "../lib/profileCache";
-import { useIsFocused } from "@react-navigation/native";
 import { AuthScreen, Button, Loading, TextField, TextLink } from "../components/ui";
 import { COLORS, SPACE, TYPE } from "../components/theme";
 
