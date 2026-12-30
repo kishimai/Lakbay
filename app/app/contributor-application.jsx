@@ -113,7 +113,7 @@ export default function ContributorApplication() {
         <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                         <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                     </TouchableOpacity>
                     <Text style={styles.title}>Become a Contributor</Text>
@@ -124,6 +124,7 @@ export default function ContributorApplication() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Full Name *</Text>
                         <TextInput
+                            accessibilityLabel="Full name, required"
                             style={[styles.input, errors.fullName && styles.inputError]}
                             value={form.fullName}
                             onChangeText={(text) => setForm({ ...form, fullName: text })}
@@ -135,6 +136,7 @@ export default function ContributorApplication() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Email *</Text>
                         <TextInput
+                            accessibilityLabel="Email, required"
                             style={[styles.input, errors.email && styles.inputError]}
                             value={form.email}
                             onChangeText={(text) => setForm({ ...form, email: text })}
@@ -148,6 +150,7 @@ export default function ContributorApplication() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Phone (optional)</Text>
                         <TextInput
+                            accessibilityLabel="Phone, optional"
                             style={styles.input}
                             value={form.phone}
                             onChangeText={(text) => setForm({ ...form, phone: text })}
@@ -159,6 +162,8 @@ export default function ContributorApplication() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Region of Interest (optional)</Text>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={selectedRegion ? `Region, ${regions.find(r => r.region_id === selectedRegion)?.name}` : 'Select a region'}
                             style={styles.pickerButton}
                             onPress={() => setShowRegionModal(true)}
                         >
@@ -174,6 +179,7 @@ export default function ContributorApplication() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Why do you want to contribute? *</Text>
                         <TextInput
+                            accessibilityLabel="Why do you want to contribute? Required"
                             style={[styles.input, styles.textArea, errors.reason && styles.inputError]}
                             value={form.reason}
                             onChangeText={(text) => setForm({ ...form, reason: text })}
@@ -186,6 +192,9 @@ export default function ContributorApplication() {
                     </View>
 
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Submit application"
+                        accessibilityState={{ disabled: loading, busy: loading }}
                         style={[styles.submitButton, loading && styles.submitButtonDisabled]}
                         onPress={handleSubmit}
                         disabled={loading}
@@ -207,7 +216,7 @@ export default function ContributorApplication() {
                         <View style={styles.modalContent}>
                             <View style={styles.modalHeader}>
                                 <Text style={styles.modalTitle}>Select Region</Text>
-                                <TouchableOpacity onPress={() => setShowRegionModal(false)}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRegionModal(false)}>
                                     <Feather name="x" size={24} color={COLORS.text.primary} />
                                 </TouchableOpacity>
                             </View>
@@ -216,6 +225,9 @@ export default function ContributorApplication() {
                                 keyExtractor={(item) => item.region_id}
                                 renderItem={({ item }) => (
                                     <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={item.name}
+                                        accessibilityState={{ selected: selectedRegion === item.region_id }}
                                         style={styles.regionItem}
                                         onPress={() => {
                                             setSelectedRegion(item.region_id);

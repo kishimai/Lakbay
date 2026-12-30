@@ -4,6 +4,12 @@ const { height } = Dimensions.get('window');
 
 export const SCREEN_HEIGHT = height;
 
+// Stays under the server's limit of 1,000 rows per request
+export const ROUTES_PAGE_SIZE = 500;
+
+// Directions search every route, but drawing them all would slow the phone down
+export const MAX_ROUTES_SHOWN = 10;
+
 // Minimalist Map Style - Hides all labels
 export const minimalMapStyle = [
     { featureType: "all", elementType: "labels", stylers: [{ visibility: "off" }] },
