@@ -1,52 +1,33 @@
 import React, { useEffect, useState } from 'react';
-import {
-    View,
-    Text,
-    StyleSheet,
-    FlatList,
-    TouchableOpacity,
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-} from 'react-native';
+import { View, StyleSheet, FlatList, ScrollView } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
-
-const COLORS = {
-    primary: "#39A0ED",
-    background: "#FFFFFF",
-    surface: "#F9FAFB",
-    text: {
-        primary: "#111827",
-        secondary: "#6B7280",
-        tertiary: "#9CA3AF",
-    },
-    accent: "#10B981",
-    warning: "#F59E0B",
-    error: "#EF4444",
-};
+import SubmissionRow from '../../components/contributor/SubmissionRow';
+import { Chip, Loading, Message, ScreenHeader } from '../../components/ui';
+import { COLORS, SPACE } from '../../components/theme';
 
 // Tabs for filtering
-const TABS = ['All', 'POIs', 'Routes', 'Pending', 'Approved', 'Rejected'];
+const TABS = ['All', 'Places', 'Routes', 'Pending', 'Approved', 'Rejected'];
 
 export default function AllSubmissions() {
     const { session } = useAuth();
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [submissions, setSubmissions] = useState([]);
     const [filteredSubmissions, setFilteredSubmissions] = useState([]);
     const [activeTab, setActiveTab] = useState('All');
 
     useEffect(() => {
         loadData();
-    }, []);
+    }, [session]);
 
     useEffect(() => {
         filterSubmissions();
     }, [activeTab, submissions]);
 
     const loadData = async () => {
+        if (!session) return;
         try {
             // Fetch POIs
             const { data: pois, error: poiError } = await supabase
@@ -88,9 +69,10 @@ export default function AllSubmissions() {
 
             const all = [...poiItems, ...routeItems].sort((a, b) => b.date - a.date);
             setSubmissions(all);
+            setFailed(false);
         } catch (err) {
             console.error(err);
-            Alert.alert('Error', 'Failed to load submissions');
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -99,7 +81,7 @@ export default function AllSubmissions() {
     const filterSubmissions = () => {
         if (activeTab === 'All') {
             setFilteredSubmissions(submissions);
-        } else if (activeTab === 'POIs') {
+        } else if (activeTab === 'Places') {
             setFilteredSubmissions(submissions.filter(s => s.type === 'poi'));
         } else if (activeTab === 'Routes') {
             setFilteredSubmissions(submissions.filter(s => s.type === 'route'));
@@ -110,87 +92,29 @@ export default function AllSubmissions() {
         }
     };
 
-    const renderItem = ({ item }) => {
-        const statusColor =
-            item.status === 'approved' ? COLORS.accent :
-                item.status === 'rejected' ? COLORS.error : COLORS.warning;
-
-        return (
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={[item.title, item.subtitle, item.status].filter(Boolean).join(', ')}
-                accessibilityHint="Opens this submission"
-                style={styles.card}
-                onPress={() => router.push({
-                    pathname: '/contributor/submission-detail',
-                    params: { id: item.id, type: item.type }
-                })}
-            >
-                <Feather name={item.icon} size={20} color={COLORS.text.secondary} />
-                <View style={styles.cardInfo}>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
-                    {item.subtitle && <Text style={styles.cardSubtitle}>{item.subtitle}</Text>}
-                    <Text style={styles.cardDate}>{new Date(item.date).toLocaleDateString()}</Text>
-                </View>
-                <View style={[styles.statusBadge, { backgroundColor: `${statusColor}15` }]}>
-                    <Text style={[styles.statusText, { color: statusColor }]}>{item.status}</Text>
-                </View>
-            </TouchableOpacity>
-        );
-    };
-
-    if (loading) {
-        return (
-            <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color={COLORS.primary} />
-            </View>
-        );
-    }
+    if (loading) return <Loading />;
 
     return (
         <View style={styles.container}>
-            {/* Header */}
-            <View style={styles.header}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
-                    <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>All Submissions</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <ScreenHeader title="All submissions" onBack={() => router.back()} />
 
-            {/* Tabs */}
-            <View style={styles.tabContainer}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {TABS.map(tab => (
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={`Show ${tab}`}
-                            accessibilityState={{ selected: activeTab === tab }}
-                            key={tab}
-                            style={[styles.tab, activeTab === tab && styles.activeTab]}
-                            onPress={() => setActiveTab(tab)}
-                        >
-                            <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>
-                                {tab}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
-            </View>
-
-            {/* List */}
-            {filteredSubmissions.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                    <Feather name="inbox" size={48} color={COLORS.text.tertiary} />
-                    <Text style={styles.emptyText}>No submissions found</Text>
-                </View>
+            {failed ? (
+                <Message error icon="alert-circle" text="Couldn't load your submissions." action="Try again" onAction={() => { setLoading(true); loadData(); }} />
             ) : (
-                <FlatList
-                    data={filteredSubmissions}
-                    keyExtractor={item => `${item.type}-${item.id}`}
-                    renderItem={renderItem}
-                    contentContainerStyle={styles.listContent}
-                />
+                <>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent}>
+                        {TABS.map(tab => (
+                            <Chip key={tab} label={tab} accessibilityLabel={`Show ${tab}`} selected={activeTab === tab} onPress={() => setActiveTab(tab)} />
+                        ))}
+                    </ScrollView>
+                    <FlatList
+                        data={filteredSubmissions}
+                        keyExtractor={item => `${item.type}-${item.id}`}
+                        renderItem={({ item }) => <SubmissionRow item={item} />}
+                        contentContainerStyle={styles.list}
+                        ListEmptyComponent={<Message icon="inbox" text="No submissions found" />}
+                    />
+                </>
             )}
         </View>
     );
@@ -198,50 +122,7 @@ export default function AllSubmissions() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
-    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingTop: 60,
-        paddingBottom: 16,
-    },
-    backButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: COLORS.surface,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    headerTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text.primary },
-    tabContainer: { paddingHorizontal: 20, marginBottom: 16 },
-    tab: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
-        marginRight: 8,
-        backgroundColor: COLORS.surface,
-    },
-    activeTab: { backgroundColor: COLORS.primary },
-    tabText: { fontSize: 14, color: COLORS.text.secondary },
-    activeTabText: { color: '#FFFFFF', fontWeight: '600' },
-    listContent: { paddingHorizontal: 20, paddingBottom: 40 },
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: COLORS.surface,
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 8,
-    },
-    cardInfo: { flex: 1, marginLeft: 12 },
-    cardTitle: { fontSize: 16, fontWeight: '600', color: COLORS.text.primary },
-    cardSubtitle: { fontSize: 14, color: COLORS.text.secondary, marginTop: 2 },
-    cardDate: { fontSize: 12, color: COLORS.text.tertiary, marginTop: 4 },
-    statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-    statusText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
-    emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    emptyText: { fontSize: 16, color: COLORS.text.tertiary, marginTop: 16 },
+    tabs: { flexGrow: 0, marginBottom: SPACE.sm },
+    tabsContent: { paddingHorizontal: SPACE.xl, gap: SPACE.sm },
+    list: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xxl * 2 },
 });

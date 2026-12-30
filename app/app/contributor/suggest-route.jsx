@@ -1,32 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-    View,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    StyleSheet,
-    Alert,
-    ActivityIndicator,
-    ScrollView,
-    Platform,
-    Modal,
-    FlatList,
-} from 'react-native';
+import { View, Text, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import MapView, { Polyline } from 'react-native-maps';
-
-const COLORS = {
-    primary: "#39A0ED",
-    background: "#FFFFFF",
-    surface: "#F9FAFB",
-    text: { primary: "#111827", secondary: "#6B7280" },
-    border: { light: "#F3F4F6" },
-    accent: "#10B981",
-};
+import { Button, Chip, IconButton, PickerField, ScreenHeader, TextField } from '../../components/ui';
+import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
 
 // Haversine distance helper
 const haversineDistance = (lat1, lon1, lat2, lon2) => {
@@ -47,8 +27,6 @@ export default function SuggestRoute() {
     const [routes, setRoutes] = useState([]);
     const [regions, setRegions] = useState([]);
     const [selectedRegion, setSelectedRegion] = useState(null);
-    const [showRoutePicker, setShowRoutePicker] = useState(false);
-    const [showRegionPicker, setShowRegionPicker] = useState(false);
     const [loadingRoutes, setLoadingRoutes] = useState(false);
     const [loadingRegions, setLoadingRegions] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,7 +67,7 @@ export default function SuggestRoute() {
                 .eq('is_active', true)
                 .order('name');
             if (error) throw error;
-            setRegions(data || []);
+            setRegions((data || []).map(r => ({ id: r.region_id, name: r.name })));
         } catch (err) {
             console.error(err);
             Alert.alert('Error', 'Failed to load regions');
@@ -107,28 +85,13 @@ export default function SuggestRoute() {
                 .eq('status', 'active')
                 .order('route_code');
             if (error) throw error;
-            setRoutes(data || []);
+            setRoutes((data || []).map(r => ({ id: r.id, name: r.route_code })));
         } catch (err) {
             console.error(err);
             Alert.alert('Error', 'Failed to load routes');
         } finally {
             setLoadingRoutes(false);
         }
-    };
-
-    const handleSelectRoute = (route) => {
-        setSelectedRoute(route);
-        setShowRoutePicker(false);
-    };
-
-    const handleChangeRoute = () => {
-        setSelectedRoute(null);
-        setShowRoutePicker(true);
-    };
-
-    const handleSelectRegion = (regionId) => {
-        setSelectedRegion(regionId);
-        setShowRegionPicker(false);
     };
 
     // Recording functions (unchanged)
@@ -241,7 +204,7 @@ export default function SuggestRoute() {
                     .insert({
                         contributor_id: session.user.id,
                         suggested_route_id: selectedRoute.id,
-                        route_code: selectedRoute.route_code,
+                        route_code: selectedRoute.name,
                         raw_geometry: rawGeometry,
                         length_meters: Math.round(distance),
                         description: description.trim(),
@@ -252,7 +215,7 @@ export default function SuggestRoute() {
             }
 
             Alert.alert(
-                'Route Submitted',
+                'Route submitted',
                 mode === 'new'
                     ? 'Your new route suggestion has been sent for review.'
                     : 'Your suggested route change has been sent for review.',
@@ -277,293 +240,106 @@ export default function SuggestRoute() {
         return `${(meters / 1000).toFixed(2)} km`;
     };
 
+    const missingDetails = mode === 'edit' ? !selectedRoute : !routeCode.trim() || !selectedRegion;
+
     return (
-        <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-            <View style={styles.header}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
-                    <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
-                </TouchableOpacity>
-                <Text style={styles.title}>Suggest a Route</Text>
-                <Text style={styles.subtitle}>Record your journey to submit a new route or suggest changes to an existing one</Text>
-            </View>
+        <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+                <ScreenHeader title="Suggest a route" subtitle="Record your ride to add a new route or correct an existing one" onBack={() => router.back()} />
 
-            {/* Mode selector */}
-            <View style={styles.modeSelector}>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="New route"
-                    accessibilityState={{ selected: mode === 'new' }}
-                    style={[styles.modeButton, mode === 'new' && styles.activeMode]}
-                    onPress={() => setMode('new')}
-                >
-                    <Text style={[styles.modeText, mode === 'new' && styles.activeModeText]}>New Route</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit route"
-                    accessibilityState={{ selected: mode === 'edit' }}
-                    style={[styles.modeButton, mode === 'edit' && styles.activeMode]}
-                    onPress={() => setMode('edit')}
-                >
-                    <Text style={[styles.modeText, mode === 'edit' && styles.activeModeText]}>Edit Route</Text>
-                </TouchableOpacity>
-            </View>
+                <View style={styles.form}>
+                    <View style={styles.modes}>
+                        <Chip label="New route" selected={mode === 'new'} onPress={() => setMode('new')} />
+                        <Chip label="Edit route" selected={mode === 'edit'} onPress={() => setMode('edit')} />
+                    </View>
 
-            {/* Edit mode: route selection */}
-            {mode === 'edit' && (
-                <View style={styles.editRouteSection}>
-                    {!selectedRoute ? (
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Select a route to edit" style={styles.selectRouteButton} onPress={() => setShowRoutePicker(true)}>
-                            <Feather name="list" size={20} color={COLORS.primary} />
-                            <Text style={styles.selectRouteText}>Select a route to edit</Text>
-                        </TouchableOpacity>
+                    {mode === 'edit' ? (
+                        <PickerField
+                            label="Route to edit *"
+                            name="Route"
+                            placeholder="Select a route"
+                            options={routes}
+                            loading={loadingRoutes}
+                            value={selectedRoute?.id}
+                            onChange={(id) => setSelectedRoute(routes.find(r => r.id === id))}
+                        />
                     ) : (
-                        <View style={styles.selectedRouteInfo}>
-                            <View>
-                                <Text style={styles.infoLabel}>Editing:</Text>
-                                <Text style={styles.infoValue}>{selectedRoute.route_code}</Text>
-                            </View>
-                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Change route, editing ${selectedRoute.route_code}`} onPress={handleChangeRoute} style={styles.changeRouteButton}>
-                                <Feather name="refresh-ccw" size={18} color={COLORS.primary} />
-                                <Text style={styles.changeRouteText}>Change</Text>
-                            </TouchableOpacity>
-                        </View>
+                        <>
+                            <TextField label="Route code *" accessibilityLabel="Route code, required" value={routeCode} onChangeText={setRouteCode} placeholder="e.g., JEEP-001" autoCapitalize="characters" error={errors.routeCode} />
+                            <PickerField label="Region *" name="Region" placeholder="Select a region" options={regions} loading={loadingRegions} value={selectedRegion} onChange={setSelectedRegion} error={errors.region} />
+                        </>
                     )}
-                </View>
-            )}
 
-            {/* Form fields */}
-            <View style={styles.form}>
-                {mode === 'new' && (
-                    <>
-                        <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Route Code *</Text>
-                            <TextInput
-                                accessibilityLabel="Route code, required"
-                                style={[styles.input, errors.routeCode && styles.inputError]}
-                                value={routeCode}
-                                onChangeText={(text) => setRouteCode(text)}
-                                placeholder="e.g., JEEP-001"
-                                autoCapitalize="characters"
-                            />
-                            {errors.routeCode && <Text style={styles.errorText}>{errors.routeCode}</Text>}
-                        </View>
-
-                        <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Region *</Text>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel={selectedRegion ? `Region, ${regions.find(r => r.region_id === selectedRegion)?.name}` : 'Select a region'}
-                                style={[styles.regionPicker, errors.region && styles.inputError]}
-                                onPress={() => setShowRegionPicker(true)}
-                            >
-                                <Text style={selectedRegion ? styles.regionText : styles.regionPlaceholder}>
-                                    {selectedRegion
-                                        ? regions.find(r => r.region_id === selectedRegion)?.name
-                                        : 'Select a region'}
-                                </Text>
-                                <Feather name="chevron-down" size={20} color={COLORS.text.secondary} />
-                            </TouchableOpacity>
-                            {errors.region && <Text style={styles.errorText}>{errors.region}</Text>}
-                        </View>
-                    </>
-                )}
-
-                <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Description (optional)</Text>
-                    <TextInput
+                    <TextField
+                        label="Description (optional)"
                         accessibilityLabel="Description, optional"
-                        style={[styles.input, styles.textArea]}
                         value={description}
-                        onChangeText={(text) => setDescription(text)}
+                        onChangeText={setDescription}
                         placeholder={mode === 'new'
-                            ? "Describe the route (start, end, landmarks)"
+                            ? 'Describe the route (start, end, landmarks)'
                             : "Describe the changes you're suggesting (e.g., new path, detour)"}
                         multiline
-                        numberOfLines={3}
-                        textAlignVertical="top"
                     />
-                </View>
-            </View>
 
-            {/* Recording area (unchanged) */}
-            {recordedPoints.length > 0 && (
-                <View style={styles.mapContainer}>
-                    <MapView
-                        style={styles.map}
-                        initialRegion={{
-                            latitude: recordedPoints[0].latitude,
-                            longitude: recordedPoints[0].longitude,
-                            latitudeDelta: 0.02,
-                            longitudeDelta: 0.02,
-                        }}
-                    >
-                        <Polyline
-                            coordinates={recordedPoints}
-                            strokeColor={COLORS.primary}
-                            strokeWidth={4}
-                        />
-                    </MapView>
-                </View>
-            )}
-
-            <View style={styles.recordingPanel}>
-                <View style={styles.statsRow}>
-                    <View style={styles.stat}>
-                        <Text style={styles.statValue}>{formatTime(elapsedTime)}</Text>
-                        <Text style={styles.statLabel}>Time</Text>
-                    </View>
-                    <View style={styles.stat}>
-                        <Text style={styles.statValue}>{formatDistance(distance)}</Text>
-                        <Text style={styles.statLabel}>Distance</Text>
-                    </View>
-                    <View style={styles.stat}>
-                        <Text style={styles.statValue}>{recordedPoints.length}</Text>
-                        <Text style={styles.statLabel}>Points</Text>
-                    </View>
-                </View>
-
-                <View style={styles.recordingButtons}>
-                    {!recording ? (
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Start recording" style={styles.recordButton} onPress={startRecording}>
-                            <Feather name="circle" size={20} color="#FFFFFF" />
-                            <Text style={styles.recordButtonText}>Start Recording</Text>
-                        </TouchableOpacity>
-                    ) : (
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Stop recording" style={styles.stopButton} onPress={stopRecording}>
-                            <Feather name="square" size={20} color="#FFFFFF" />
-                            <Text style={styles.stopButtonText}>Stop Recording</Text>
-                        </TouchableOpacity>
+                    {recordedPoints.length > 0 && (
+                        <View style={styles.mapContainer}>
+                            <MapView
+                                style={styles.flex}
+                                initialRegion={{
+                                    latitude: recordedPoints[0].latitude,
+                                    longitude: recordedPoints[0].longitude,
+                                    latitudeDelta: 0.02,
+                                    longitudeDelta: 0.02,
+                                }}
+                            >
+                                <Polyline coordinates={recordedPoints} strokeColor={COLORS.primary} strokeWidth={4} />
+                            </MapView>
+                        </View>
                     )}
-                    {recordedPoints.length > 0 && !recording && (
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete recording" style={styles.resetButton} onPress={resetRecording}>
-                            <Feather name="trash-2" size={20} color={COLORS.text.secondary} />
-                        </TouchableOpacity>
-                    )}
-                </View>
-                {errors.recording && <Text style={styles.errorText}>{errors.recording}</Text>}
-            </View>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Submit suggestion"
-                accessibilityState={{ disabled: isSubmitting || (mode === 'edit' && !selectedRoute) || (mode === 'new' && (!routeCode.trim() || !selectedRegion)), busy: isSubmitting }}
-                style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
-                onPress={handleSubmit}
-                disabled={isSubmitting || (mode === 'edit' && !selectedRoute) || (mode === 'new' && (!routeCode.trim() || !selectedRegion))}
-            >
-                {isSubmitting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                    <>
-                        <Text style={styles.submitButtonText}>Submit Suggestion</Text>
-                        <Feather name="arrow-right" size={20} color="#FFFFFF" />
-                    </>
-                )}
-            </TouchableOpacity>
-
-            {/* Route picker modal */}
-            <Modal visible={showRoutePicker} animationType="slide">
-                <View style={styles.modalContainer}>
-                    <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>Select Route</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRoutePicker(false)}>
-                            <Feather name="x" size={24} color={COLORS.text.primary} />
-                        </TouchableOpacity>
-                    </View>
-                    {loadingRoutes ? (
-                        <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
-                    ) : (
-                        <FlatList
-                            data={routes}
-                            keyExtractor={item => item.id}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Route ${item.route_code}`} style={styles.routeItem} onPress={() => handleSelectRoute(item)}>
-                                    <Text style={styles.routeItemCode}>{item.route_code}</Text>
-                                </TouchableOpacity>
+                    <View style={styles.panel}>
+                        <View style={styles.statsRow}>
+                            <Stat value={formatTime(elapsedTime)} label="Time" />
+                            <Stat value={formatDistance(distance)} label="Distance" />
+                            <Stat value={recordedPoints.length} label="Points" />
+                        </View>
+                        <View style={styles.recordingButtons}>
+                            {recording
+                                ? <Button label="Stop recording" icon="square" variant="danger" onPress={stopRecording} style={styles.flex} />
+                                : <Button label="Start recording" icon="circle" variant="secondary" onPress={startRecording} style={styles.flex} />}
+                            {recordedPoints.length > 0 && !recording && (
+                                <IconButton icon="trash-2" label="Delete recording" color={COLORS.error} onPress={resetRecording} />
                             )}
-                        />
-                    )}
-                </View>
-            </Modal>
-
-            {/* Region picker modal */}
-            <Modal visible={showRegionPicker} animationType="slide">
-                <View style={styles.modalContainer}>
-                    <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>Select Region</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRegionPicker(false)}>
-                            <Feather name="x" size={24} color={COLORS.text.primary} />
-                        </TouchableOpacity>
+                        </View>
+                        {errors.recording && <Text style={styles.errorText} accessibilityRole="alert">{errors.recording}</Text>}
                     </View>
-                    {loadingRegions ? (
-                        <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
-                    ) : (
-                        <FlatList
-                            data={regions}
-                            keyExtractor={item => item.region_id}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ selected: selectedRegion === item.region_id }} style={styles.routeItem} onPress={() => handleSelectRegion(item.region_id)}>
-                                    <Text style={styles.routeItemCode}>{item.name}</Text>
-                                </TouchableOpacity>
-                            )}
-                        />
-                    )}
+
+                    <Button label="Submit suggestion" onPress={handleSubmit} busy={isSubmitting} disabled={missingDetails} />
                 </View>
-            </Modal>
-        </ScrollView>
+            </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
 
+const Stat = ({ value, label }) => (
+    <View style={styles.stat}>
+        <Text style={styles.statValue}>{value}</Text>
+        <Text style={styles.statLabel}>{label}</Text>
+    </View>
+);
+
 const styles = StyleSheet.create({
+    flex: { flex: 1 },
     container: { flex: 1, backgroundColor: COLORS.background },
-    content: { paddingBottom: 40 },
-    header: { paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 },
-    backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surface, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-    title: { fontSize: 28, fontWeight: '700', color: COLORS.text.primary, marginBottom: 8 },
-    subtitle: { fontSize: 16, color: COLORS.text.secondary },
-    modeSelector: { flexDirection: 'row', marginHorizontal: 20, marginBottom: 20, borderRadius: 30, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border.light, overflow: 'hidden' },
-    modeButton: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-    activeMode: { backgroundColor: COLORS.primary },
-    modeText: { fontSize: 16, fontWeight: '500', color: COLORS.text.secondary },
-    activeModeText: { color: '#FFFFFF' },
-    editRouteSection: { marginHorizontal: 20, marginBottom: 16 },
-    selectRouteButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border.light },
-    selectRouteText: { marginLeft: 8, fontSize: 16, color: COLORS.primary, fontWeight: '500' },
-    selectedRouteInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border.light },
-    infoLabel: { fontSize: 14, color: COLORS.text.secondary },
-    infoValue: { fontSize: 14, fontWeight: '600', color: COLORS.text.primary },
-    changeRouteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6 },
-    changeRouteText: { fontSize: 13, color: COLORS.primary, fontWeight: '500' },
-    form: { paddingHorizontal: 20 },
-    inputGroup: { marginBottom: 20 },
-    label: { fontSize: 15, fontWeight: '600', color: COLORS.text.primary, marginBottom: 8 },
-    input: { backgroundColor: COLORS.surface, borderRadius: 12, padding: 14, fontSize: 16, borderWidth: 1, borderColor: COLORS.border.light },
-    inputError: { borderColor: '#EF4444' },
-    errorText: { color: '#EF4444', fontSize: 13, marginTop: 4 },
-    textArea: { minHeight: 80, paddingTop: 14 },
-    regionPicker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: COLORS.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: COLORS.border.light },
-    regionText: { fontSize: 16, color: COLORS.text.primary },
-    regionPlaceholder: { fontSize: 16, color: COLORS.text.secondary },
-    mapContainer: { height: 250, marginHorizontal: 20, borderRadius: 16, overflow: 'hidden', marginBottom: 24 },
-    map: { flex: 1 },
-    recordingPanel: { backgroundColor: COLORS.surface, marginHorizontal: 20, borderRadius: 16, padding: 16, marginBottom: 24 },
-    statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 16 },
+    scroll: { paddingBottom: SPACE.xxl * 2 },
+    form: { paddingHorizontal: SPACE.xl },
+    modes: { flexDirection: 'row', gap: SPACE.sm, marginBottom: SPACE.xl },
+    mapContainer: { height: 240, borderRadius: RADIUS.lg, overflow: 'hidden', marginBottom: SPACE.xl },
+    panel: { padding: SPACE.lg, marginBottom: SPACE.xl, borderRadius: RADIUS.lg, backgroundColor: COLORS.surface },
+    statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: SPACE.lg },
     stat: { alignItems: 'center' },
-    statValue: { fontSize: 22, fontWeight: '700', color: COLORS.text.primary },
-    statLabel: { fontSize: 13, color: COLORS.text.secondary, marginTop: 4 },
-    recordingButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-    recordButton: { flexDirection: 'row', backgroundColor: COLORS.accent, borderRadius: 30, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center' },
-    recordButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600', marginLeft: 8 },
-    stopButton: { flexDirection: 'row', backgroundColor: '#EF4444', borderRadius: 30, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center' },
-    stopButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600', marginLeft: 8 },
-    resetButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border.light, justifyContent: 'center', alignItems: 'center' },
-    submitButton: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginHorizontal: 20, marginTop: 20 },
-    submitButtonDisabled: { opacity: 0.7 },
-    submitButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600', marginRight: 8 },
-    modalContainer: { flex: 1, backgroundColor: COLORS.background, paddingTop: 60 },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: COLORS.border.light },
-    modalTitle: { fontSize: 18, fontWeight: '600', color: COLORS.text.primary },
-    routeItem: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.border.light },
-    routeItemCode: { fontSize: 16, fontWeight: '500', color: COLORS.text.primary },
+    statValue: { ...TYPE.heading, fontSize: 20, color: COLORS.text.primary },
+    statLabel: { ...TYPE.caption, color: COLORS.text.secondary, marginTop: SPACE.xs },
+    recordingButtons: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+    errorText: { ...TYPE.small, color: COLORS.error, marginTop: SPACE.sm },
 });

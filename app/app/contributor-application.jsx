@@ -1,31 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import {
-    View,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    StyleSheet,
-    ScrollView,
-    Alert,
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    Modal,
-    FlatList,
-} from 'react-native';
+import { StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
 import { useProfile } from '../lib/useProfile';
 import { router } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
-
-const COLORS = {
-    primary: "#39A0ED",
-    background: "#FFFFFF",
-    surface: "#F9FAFB",
-    text: { primary: "#111827", secondary: "#6B7280" },
-    border: { light: "#F3F4F6" },
-};
+import { Button, PickerField, ScreenHeader, TextField } from '../components/ui';
+import { COLORS, SPACE } from '../components/theme';
 
 export default function ContributorApplication() {
     const { session } = useAuth();
@@ -33,7 +13,6 @@ export default function ContributorApplication() {
     const [loading, setLoading] = useState(false);
     const [regions, setRegions] = useState([]);
     const [selectedRegion, setSelectedRegion] = useState(null);
-    const [showRegionModal, setShowRegionModal] = useState(false);
     const [form, setForm] = useState({
         fullName: '',
         email: '',
@@ -62,7 +41,7 @@ export default function ContributorApplication() {
                 .select('region_id, name')
                 .eq('is_active', true)
                 .order('name');
-            if (data) setRegions(data);
+            if (data) setRegions(data.map(r => ({ id: r.region_id, name: r.name })));
         };
         fetchRegions();
     }, []);
@@ -97,7 +76,7 @@ export default function ContributorApplication() {
             if (error) throw error;
 
             Alert.alert(
-                'Application Submitted',
+                'Application submitted',
                 'Your application is pending review. You will be notified once approved.',
                 [{ text: 'OK', onPress: () => router.back() }]
             );
@@ -109,138 +88,20 @@ export default function ContributorApplication() {
         }
     };
 
+    const edit = (field) => (text) => setForm({ ...form, [field]: text });
+
     return (
         <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.scrollContent}>
-                <View style={styles.header}>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
-                        <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
-                    </TouchableOpacity>
-                    <Text style={styles.title}>Become a Contributor</Text>
-                    <Text style={styles.subtitle}>Help improve transit data for your community</Text>
-                </View>
-
+            <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+                <ScreenHeader title="Become a contributor" subtitle="Help improve transit data for your community" onBack={() => router.back()} />
                 <View style={styles.form}>
-                    <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Full Name *</Text>
-                        <TextInput
-                            accessibilityLabel="Full name, required"
-                            style={[styles.input, errors.fullName && styles.inputError]}
-                            value={form.fullName}
-                            onChangeText={(text) => setForm({ ...form, fullName: text })}
-                            placeholder="Your full name"
-                        />
-                        {errors.fullName && <Text style={styles.errorText}>{errors.fullName}</Text>}
-                    </View>
-
-                    <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Email *</Text>
-                        <TextInput
-                            accessibilityLabel="Email, required"
-                            style={[styles.input, errors.email && styles.inputError]}
-                            value={form.email}
-                            onChangeText={(text) => setForm({ ...form, email: text })}
-                            placeholder="your@email.com"
-                            keyboardType="email-address"
-                            autoCapitalize="none"
-                        />
-                        {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
-                    </View>
-
-                    <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Phone (optional)</Text>
-                        <TextInput
-                            accessibilityLabel="Phone, optional"
-                            style={styles.input}
-                            value={form.phone}
-                            onChangeText={(text) => setForm({ ...form, phone: text })}
-                            placeholder="+63 ..."
-                            keyboardType="phone-pad"
-                        />
-                    </View>
-
-                    <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Region of Interest (optional)</Text>
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={selectedRegion ? `Region, ${regions.find(r => r.region_id === selectedRegion)?.name}` : 'Select a region'}
-                            style={styles.pickerButton}
-                            onPress={() => setShowRegionModal(true)}
-                        >
-                            <Text style={selectedRegion ? styles.pickerText : styles.pickerPlaceholder}>
-                                {selectedRegion
-                                    ? regions.find(r => r.region_id === selectedRegion)?.name
-                                    : 'Select a region'}
-                            </Text>
-                            <Feather name="chevron-down" size={20} color={COLORS.text.secondary} />
-                        </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.inputGroup}>
-                        <Text style={styles.label}>Why do you want to contribute? *</Text>
-                        <TextInput
-                            accessibilityLabel="Why do you want to contribute? Required"
-                            style={[styles.input, styles.textArea, errors.reason && styles.inputError]}
-                            value={form.reason}
-                            onChangeText={(text) => setForm({ ...form, reason: text })}
-                            placeholder="Tell us about your motivation and any local knowledge..."
-                            multiline
-                            numberOfLines={4}
-                            textAlignVertical="top"
-                        />
-                        {errors.reason && <Text style={styles.errorText}>{errors.reason}</Text>}
-                    </View>
-
-                    <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel="Submit application"
-                        accessibilityState={{ disabled: loading, busy: loading }}
-                        style={[styles.submitButton, loading && styles.submitButtonDisabled]}
-                        onPress={handleSubmit}
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : (
-                            <>
-                                <Text style={styles.submitButtonText}>Submit Application</Text>
-                                <Feather name="arrow-right" size={20} color="#FFFFFF" />
-                            </>
-                        )}
-                    </TouchableOpacity>
+                    <TextField label="Full name *" accessibilityLabel="Full name, required" value={form.fullName} onChangeText={edit('fullName')} placeholder="Your full name" error={errors.fullName} />
+                    <TextField label="Email *" accessibilityLabel="Email, required" value={form.email} onChangeText={edit('email')} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" error={errors.email} />
+                    <TextField label="Phone (optional)" accessibilityLabel="Phone, optional" value={form.phone} onChangeText={edit('phone')} placeholder="+63 ..." keyboardType="phone-pad" />
+                    <PickerField label="Region of interest (optional)" name="Region" placeholder="Select a region" options={regions} value={selectedRegion} onChange={setSelectedRegion} />
+                    <TextField label="Why do you want to contribute? *" accessibilityLabel="Why do you want to contribute? Required" value={form.reason} onChangeText={edit('reason')} placeholder="Tell us about your motivation and any local knowledge" multiline error={errors.reason} />
+                    <Button label="Submit application" onPress={handleSubmit} busy={loading} />
                 </View>
-
-                {/* Region Selection Modal */}
-                <Modal visible={showRegionModal} transparent animationType="slide">
-                    <View style={styles.modalOverlay}>
-                        <View style={styles.modalContent}>
-                            <View style={styles.modalHeader}>
-                                <Text style={styles.modalTitle}>Select Region</Text>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRegionModal(false)}>
-                                    <Feather name="x" size={24} color={COLORS.text.primary} />
-                                </TouchableOpacity>
-                            </View>
-                            <FlatList
-                                data={regions}
-                                keyExtractor={(item) => item.region_id}
-                                renderItem={({ item }) => (
-                                    <TouchableOpacity
-                                        accessibilityRole="button"
-                                        accessibilityLabel={item.name}
-                                        accessibilityState={{ selected: selectedRegion === item.region_id }}
-                                        style={styles.regionItem}
-                                        onPress={() => {
-                                            setSelectedRegion(item.region_id);
-                                            setShowRegionModal(false);
-                                        }}
-                                    >
-                                        <Text style={styles.regionName}>{item.name}</Text>
-                                    </TouchableOpacity>
-                                )}
-                            />
-                        </View>
-                    </View>
-                </Modal>
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -248,28 +109,6 @@ export default function ContributorApplication() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
-    scrollContent: { paddingBottom: 40 },
-    header: { paddingHorizontal: 20, paddingTop: 60, paddingBottom: 20 },
-    backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surface, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-    title: { fontSize: 28, fontWeight: '700', color: COLORS.text.primary, marginBottom: 8 },
-    subtitle: { fontSize: 16, color: COLORS.text.secondary },
-    form: { paddingHorizontal: 20 },
-    inputGroup: { marginBottom: 20 },
-    label: { fontSize: 15, fontWeight: '600', color: COLORS.text.primary, marginBottom: 8 },
-    input: { backgroundColor: COLORS.surface, borderRadius: 12, padding: 14, fontSize: 16, borderWidth: 1, borderColor: COLORS.border.light },
-    inputError: { borderColor: '#EF4444' },
-    errorText: { color: '#EF4444', fontSize: 13, marginTop: 4 },
-    textArea: { minHeight: 100, paddingTop: 14 },
-    pickerButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: COLORS.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: COLORS.border.light },
-    pickerText: { fontSize: 16, color: COLORS.text.primary },
-    pickerPlaceholder: { fontSize: 16, color: COLORS.text.secondary },
-    submitButton: { backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
-    submitButtonDisabled: { opacity: 0.7 },
-    submitButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600', marginRight: 8 },
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    modalContent: { backgroundColor: COLORS.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '70%', padding: 20 },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-    modalTitle: { fontSize: 18, fontWeight: '600', color: COLORS.text.primary },
-    regionItem: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: COLORS.border.light },
-    regionName: { fontSize: 16, color: COLORS.text.primary },
+    scroll: { paddingBottom: SPACE.xxl * 2 },
+    form: { paddingHorizontal: SPACE.xl },
 });

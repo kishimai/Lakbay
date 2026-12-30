@@ -37,42 +37,6 @@ export const ANIMATION = {
     FADE_DURATION: 200,
 };
 
-// Clean, modern color palette
-export const COLORS = {
-    background: "#FFFFFF",
-    surface: "#FFFFFF",
-    text: {
-        primary: "#111827",
-        secondary: "#4B5563",
-        tertiary: "#9CA3AF",
-        light: "#FFFFFF",
-    },
-    primary: {
-        main: "#3B82F6",
-        light: "#EFF6FF",
-        medium: "#DBEAFE",
-        dark: "#1D4ED8",
-    },
-    accent: "#EF4444",
-    border: { light: "#F3F4F6", medium: "#E5E7EB" },
-    status: {
-        success: "#10B981",
-        warning: "#F59E0B",
-        error: "#EF4444",
-    },
-    map: {
-        route: "#3B82F6",
-        active: "#10B981",
-        highlight: "#8B5CF6",
-        userLocation: "#3B82F6",
-    },
-    routeType: {
-        community: "#8B5CF6",
-        field: "#10B981",
-        system: "#3B82F6",
-    },
-};
-
 // Default region (Philippines center)
 export const DEFAULT_REGION = {
     latitude: 12.8797,

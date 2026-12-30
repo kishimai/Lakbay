@@ -1,10 +1,11 @@
-import { View, Text } from "react-native";
+import { View } from "react-native";
+import { ScreenHeader } from "../../components/ui";
+import { COLORS } from "../../components/theme";
 
 export default function OperatorRoutes() {
     return (
-        <View style={{ padding: 20 }}>
-            <Text style={{ fontSize: 24 }}>Assigned Routes</Text>
-            <Text>Routes requiring monitoring or validation.</Text>
+        <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+            <ScreenHeader title="Assigned routes" subtitle="Routes requiring monitoring or validation." />
         </View>
     );
 }

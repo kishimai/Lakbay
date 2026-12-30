@@ -6,38 +6,27 @@ import {
     TouchableOpacity,
     ScrollView,
     StatusBar,
-    Platform,
     Animated,
     TextInput,
     Alert,
     ActivityIndicator,
     FlatList,
-    Modal,
 } from "react-native";
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../providers/AuthProvider';
+import { useProfile } from '../../lib/useProfile';
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Location from 'expo-location';
 import { supabase } from '../../lib/supabase';
-
-const COLORS = {
-    primary: "#39A0ED",
-    background: "#FFFFFF",
-    text: {
-        primary: "#111827",
-        secondary: "#6B7280",
-        light: "#FFFFFF",
-    },
-    surface: "#F9FAFB",
-    accent: "#10B981",
-    border: {
-        light: "#F3F4F6",
-    },
-};
+import { IconButton, Message, RouteBadge, SectionHeader, Sheet, SheetRow, TextLink } from '../../components/ui';
+import { COLORS, RADIUS, SPACE, TYPE } from '../../components/theme';
 
 export default function PassengerHome() {
-    const { session } = useAuth();
-    const isGuest = session?.type === 'guest';
+    const { session, isLoading } = useAuth();
+    const { profile } = useProfile(session);
+    const isGuest = !isLoading && (!session || !!profile?.is_guest);
+    const insets = useSafeAreaInsets();
 
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
@@ -54,14 +43,6 @@ export default function PassengerHome() {
     // Animations
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const slideAnim = useRef(new Animated.Value(20)).current;
-    const buttonScale = useRef(new Animated.Value(1)).current;
-    // We'll create card animations dynamically based on nearbyRoutes length
-    const [cardAnimations, setCardAnimations] = useState([]);
-
-    // Update cardAnimations when nearbyRoutes changes
-    useEffect(() => {
-        setCardAnimations(nearbyRoutes.map(() => new Animated.Value(1)));
-    }, [nearbyRoutes]);
 
     useEffect(() => {
         Animated.parallel([
@@ -113,25 +94,12 @@ export default function PassengerHome() {
         return () => { isMounted.current = false; };
     }, [loadNearbyRoutes]);
 
-    const handlePressIn = useCallback((anim) => {
-        Animated.spring(anim, { toValue: 0.96, useNativeDriver: true, friction: 8 }).start();
-    }, []);
-    const handlePressOut = useCallback((anim) => {
-        Animated.spring(anim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
-    }, []);
-    const handleCardPressIn = useCallback((index) => {
-        if (cardAnimations[index]) {
-            Animated.spring(cardAnimations[index], { toValue: 0.98, useNativeDriver: true, friction: 8 }).start();
-        }
-    }, [cardAnimations]);
-    const handleCardPressOut = useCallback((index) => {
-        if (cardAnimations[index]) {
-            Animated.spring(cardAnimations[index], { toValue: 1, useNativeDriver: true, friction: 8 }).start();
-        }
-    }, [cardAnimations]);
     const navigateToRoutes = useCallback(() => router.push('/routes.passenger'), []);
 
-    // POI search
+    const openRoute = useCallback((routeId) => {
+        router.push({ pathname: '/routes.passenger', params: { routeId } });
+    }, []);
+
     // POI search - only show approved POIs to passengers
     const searchPOIs = useCallback(async (query) => {
         if (!query.trim()) {
@@ -151,6 +119,7 @@ export default function PassengerHome() {
 
             if (!data || data.length === 0) {
                 setPoiResults([]);
+                setShowResults(true);
                 return;
             }
 
@@ -208,48 +177,33 @@ export default function PassengerHome() {
         setPoiResults([]);
     }, []);
 
-    const navigateToAccount = useCallback(() => {
-        router.push(isGuest ? '/register' : '/account.passenger');
-    }, [isGuest]);
+    const enter = { opacity: fadeAnim, transform: [{ translateY: slideAnim }] };
 
     return (
         <View style={styles.container}>
-            <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-                {/* Header */}
-                <View style={styles.headerSection}>
-                    <View style={styles.headerRow}>
-                        <Animated.View style={[styles.headerContent, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-                            <Text style={styles.logo}>Lakbay</Text>
-                            <Text style={styles.headerSubtitle}>Commute smarter</Text>
-                        </Animated.View>
-                        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-                            <TouchableOpacity
-                                accessibilityRole="button"
-                                accessibilityLabel="Account"
-                                style={styles.accountButton}
-                                onPress={navigateToAccount}
-                                onPressIn={() => handlePressIn(buttonScale)}
-                                onPressOut={() => handlePressOut(buttonScale)}
-                                activeOpacity={0.8}
-                            >
-                                <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                                    <Feather name={isGuest ? "compass" : "user"} size={20} color={COLORS.primary} />
-                                </Animated.View>
-                            </TouchableOpacity>
-                        </Animated.View>
+            <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+            <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingTop: insets.top + SPACE.lg, paddingBottom: insets.bottom + SPACE.xxl }}
+            >
+                <Animated.View style={[styles.content, enter]}>
+                    {/* Header */}
+                    <View style={styles.header}>
+                        <View>
+                            <Text style={styles.logo} accessibilityRole="header">Lakbay</Text>
+                            <Text style={styles.tagline}>Commute smarter</Text>
+                        </View>
+                        <IconButton icon="user" label="Account" onPress={() => router.push('/account.passenger')} />
                     </View>
-                </View>
 
-                {/* Search Input */}
-                <Animated.View style={[styles.searchContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-                    <View style={styles.searchInputWrapper}>
-                        <Feather name="search" size={18} color={COLORS.text.secondary} />
+                    {/* Search */}
+                    <View style={styles.search}>
+                        <Feather name="search" size={20} color={COLORS.text.secondary} />
                         <TextInput
                             accessibilityLabel="Search for a destination"
                             style={styles.searchInput}
                             placeholder="Where to?"
-                            placeholderTextColor={COLORS.text.secondary}
+                            placeholderTextColor={COLORS.text.placeholder}
                             value={searchQuery}
                             onChangeText={handleSearchChange}
                             onSubmitEditing={handleSearchSubmit}
@@ -258,63 +212,9 @@ export default function PassengerHome() {
                         />
                         {isSearching && <ActivityIndicator size="small" color={COLORS.primary} />}
                     </View>
-                </Animated.View>
 
-                {/* POI Results Modal */}
-                <Modal
-                    visible={showResults && poiResults.length > 0}
-                    transparent
-                    animationType="fade"
-                    onRequestClose={handleCloseModal}
-                >
-                    <View style={styles.modalOverlay}>
-                        <View style={styles.modalContent}>
-                            <View style={styles.modalHeader}>
-                                <Text style={styles.modalTitle}>Select a place</Text>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={handleCloseModal}>
-                                    <Feather name="x" size={24} color={COLORS.text.primary} />
-                                </TouchableOpacity>
-                            </View>
-                            <FlatList
-                                data={poiResults}
-                                keyExtractor={(item) => item.id}
-                                renderItem={({ item }) => (
-                                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.type}`} accessibilityHint="Gets directions to this place" style={styles.poiItem} onPress={() => handleSelectPOI(item)}>
-                                        <Feather name="map-pin" size={20} color={COLORS.primary} />
-                                        <View style={styles.poiInfo}>
-                                            <Text style={styles.poiName}>{item.name}</Text>
-                                            <Text style={styles.poiType}>{item.type}</Text>
-                                        </View>
-                                    </TouchableOpacity>
-                                )}
-                                initialNumToRender={10}
-                                maxToRenderPerBatch={10}
-                                windowSize={5}
-                            />
-                        </View>
-                    </View>
-                </Modal>
-
-                {/* Routes Near You (live data) */}
-                <Animated.View style={[styles.section, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-                    <View style={styles.sectionHeader}>
-                        <View style={styles.sectionTitleRow}>
-                            <Feather name="map" size={16} color={COLORS.primary} />
-                            <Text style={styles.sectionTitle}>Routes Near You</Text>
-                        </View>
-                        <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="See all routes"
-                            onPress={navigateToRoutes}
-                            onPressIn={() => handlePressIn(buttonScale)}
-                            onPressOut={() => handlePressOut(buttonScale)}
-                            activeOpacity={0.8}
-                        >
-                            <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                                <Feather name="chevron-right" size={18} color={COLORS.primary} />
-                            </Animated.View>
-                        </TouchableOpacity>
-                    </View>
+                    {/* Routes near the user (live data) */}
+                    <SectionHeader title="Routes near you" right={<TextLink label="See all" accessibilityLabel="See all routes" onPress={navigateToRoutes} />} />
 
                     {nearbyStatus === 'loading' ? (
                         <View style={styles.loadingNearby}>
@@ -322,273 +222,102 @@ export default function PassengerHome() {
                             <Text style={styles.loadingNearbyText}>Finding routes near you...</Text>
                         </View>
                     ) : nearbyStatus !== 'ready' ? (
-                        <View style={styles.emptyNearby} accessibilityRole="alert">
-                            <Text style={styles.emptyNearbyText}>
-                                {nearbyStatus === 'denied'
-                                    ? 'Allow location access to see routes near you.'
-                                    : "Couldn't load nearby routes."}
-                            </Text>
-                            <TouchableOpacity style={styles.retryButton} onPress={loadNearbyRoutes} accessibilityRole="button">
-                                <Text style={styles.retryButtonText}>Try again</Text>
-                            </TouchableOpacity>
-                        </View>
+                        <Message
+                            error
+                            text={nearbyStatus === 'denied'
+                                ? 'Allow location access to see routes near you.'
+                                : "Couldn't load nearby routes."}
+                            action="Try again"
+                            onAction={loadNearbyRoutes}
+                        />
                     ) : nearbyRoutes.length === 0 ? (
-                        <View style={styles.emptyNearby}>
-                            <Text style={styles.emptyNearbyText}>No routes within 2 km of you</Text>
-                        </View>
+                        <Message icon="map" text="No routes within 2 km of you" />
                     ) : (
-                        nearbyRoutes.map((route, index) => (
-                            <Animated.View
+                        nearbyRoutes.map(route => (
+                            <TouchableOpacity
                                 key={route.id}
-                                style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }, { scale: cardAnimations[index] || 1 }] }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Route ${route.code}, ${route.distance}`}
+                                accessibilityHint="Shows this route on the map"
+                                style={styles.routeRow}
+                                onPress={() => openRoute(route.id)}
+                                activeOpacity={0.7}
                             >
-                                <TouchableOpacity
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Route ${route.code}, ${route.time} away`}
-                                    accessibilityHint="Opens the routes map"
-                                    style={styles.routeCard}
-                                    onPress={navigateToRoutes}
-                                    onPressIn={() => handleCardPressIn(index)}
-                                    onPressOut={() => handleCardPressOut(index)}
-                                    activeOpacity={0.9}
-                                    delayPressIn={50}
-                                >
-                                    <View style={styles.routeBadge}>
-                                        <Text style={styles.routeCode}>{route.code}</Text>
-                                    </View>
-                                    <View style={styles.routeInfo}>
-                                        <Text style={styles.routeDistance}>{route.distance}</Text>
-                                    </View>
-                                </TouchableOpacity>
-                            </Animated.View>
+                                <RouteBadge code={route.code} />
+                                <Text style={styles.routeDistance}>{route.distance}</Text>
+                                <Feather name="chevron-right" size={20} color={COLORS.iconMuted} />
+                            </TouchableOpacity>
                         ))
                     )}
-                </Animated.View>
 
-                {/* Guest hint */}
-                {isGuest && (
-                    <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+                    {isGuest && (
                         <TouchableOpacity
                             accessibilityRole="button"
-                            accessibilityLabel="Sign up to save routes"
-                            style={styles.guestSection}
+                            accessibilityLabel="Create an account to suggest routes and places"
+                            style={styles.guestHint}
                             onPress={() => router.push('/register')}
-                            onPressIn={() => handlePressIn(buttonScale)}
-                            onPressOut={() => handlePressOut(buttonScale)}
                             activeOpacity={0.8}
                         >
-                            <Feather name="star" size={16} color={COLORS.primary} />
-                            <Text style={styles.guestText}>Sign up to save routes</Text>
-                            <Feather name="chevron-right" size={16} color={COLORS.primary} />
+                            <Text style={styles.guestHintText}>Create an account to suggest routes and places</Text>
+                            <Feather name="chevron-right" size={20} color={COLORS.primary} />
                         </TouchableOpacity>
-                    </Animated.View>
-                )}
-                <View style={{ height: 40 }} />
+                    )}
+                </Animated.View>
             </ScrollView>
+
+            <Sheet visible={showResults} title={poiResults.length > 0 ? 'Select a place' : 'No places found'} onClose={handleCloseModal}>
+                <FlatList
+                    data={poiResults}
+                    keyExtractor={(item) => item.id}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item }) => (
+                        <SheetRow icon="map-pin" title={item.name} subtitle={item.type} accessibilityHint="Gets directions to this place" onPress={() => handleSelectPOI(item)} />
+                    )}
+                    ListEmptyComponent={<Message icon="search" text={`Nothing on the map matches "${searchQuery.trim()}". Try another name.`} />}
+                />
+            </Sheet>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-    },
-    scrollContent: {
-        flexGrow: 1,
-        paddingTop: Platform.OS === 'ios' ? 60 : 40,
-        paddingBottom: 40,
-    },
-    headerSection: {
-        paddingHorizontal: 20,
-        paddingBottom: 24,
-    },
-    headerRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-    },
-    headerContent: {
-        flex: 1,
-    },
-    accountButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: 'rgba(57, 160, 237, 0.1)',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 4,
-    },
-    logo: {
-        fontSize: 32,
-        fontWeight: '800',
-        color: COLORS.text.primary,
-        letterSpacing: -0.5,
-        marginBottom: 4,
-    },
-    headerSubtitle: {
-        fontSize: 16,
-        color: COLORS.primary,
-        fontWeight: '500',
-    },
-    searchContainer: {
-        marginHorizontal: 20,
-        marginBottom: 32,
-    },
-    searchInputWrapper: {
+    container: { flex: 1, backgroundColor: COLORS.background },
+    content: { paddingHorizontal: SPACE.xl },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.xl },
+    logo: { ...TYPE.title, fontWeight: '800', color: COLORS.text.primary },
+    tagline: { ...TYPE.body, color: COLORS.text.secondary },
+    search: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.surface,
-        borderRadius: 20,
-        paddingHorizontal: 16,
-        paddingVertical: Platform.OS === 'ios' ? 16 : 12,
+        gap: SPACE.md,
+        minHeight: 52,
+        paddingHorizontal: SPACE.lg,
+        marginBottom: SPACE.xxl,
+        borderRadius: RADIUS.md,
         borderWidth: 1,
-        borderColor: 'rgba(57, 160, 237, 0.02)',
-    },
-    searchInput: {
-        flex: 1,
-        marginLeft: 12,
-        fontSize: 16,
-        color: COLORS.text.primary,
-        padding: 0,
-    },
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
-    },
-    modalContent: {
+        borderColor: COLORS.border,
         backgroundColor: COLORS.surface,
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        maxHeight: '70%',
-        padding: 20,
     },
-    modalHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: COLORS.text.primary,
-    },
-    poiItem: {
+    searchInput: { flex: 1, ...TYPE.body, color: COLORS.text.primary, paddingVertical: 14 },
+    routeRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 12,
+        gap: SPACE.lg,
+        paddingVertical: SPACE.lg,
         borderBottomWidth: 1,
-        borderBottomColor: COLORS.border.light,
+        borderBottomColor: COLORS.border,
     },
-    poiInfo: {
-        marginLeft: 12,
-        flex: 1,
-    },
-    poiName: {
-        fontSize: 16,
-        color: COLORS.text.primary,
-        fontWeight: '500',
-    },
-    poiType: {
-        fontSize: 14,
-        color: COLORS.text.secondary,
-        marginTop: 2,
-    },
-    section: {
-        marginBottom: 32,
-    },
-    sectionHeader: {
+    routeDistance: { flex: 1, ...TYPE.small, color: COLORS.text.secondary },
+    loadingNearby: { paddingVertical: SPACE.xl, alignItems: 'center', gap: SPACE.sm },
+    loadingNearbyText: { ...TYPE.small, color: COLORS.text.secondary },
+    guestHint: {
         flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        marginBottom: 16,
+        marginTop: SPACE.xxl,
+        padding: SPACE.lg,
+        borderRadius: RADIUS.lg,
+        backgroundColor: COLORS.primarySoft,
     },
-    sectionTitleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: COLORS.text.primary,
-    },
-    routeBadge: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        backgroundColor: 'rgba(57, 160, 237, 0.1)',
-        borderRadius: 8,
-        minWidth: 44,
-        alignItems: 'center',
-    },
-    routeCode: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: COLORS.primary,
-    },
-    routeCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: 'rgba(0, 0, 0, 0.05)',
-    },
-    routeInfo: {
-        flex: 1,
-        marginLeft: 16,
-    },
-    routeDistance: {
-        fontSize: 14,
-        color: COLORS.text.secondary,
-    },
-    loadingNearby: {
-        paddingVertical: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    loadingNearbyText: {
-        marginTop: 8,
-        fontSize: 14,
-        color: COLORS.text.secondary,
-    },
-    emptyNearby: {
-        paddingVertical: 20,
-        alignItems: 'center',
-    },
-    emptyNearbyText: {
-        fontSize: 14,
-        color: COLORS.text.secondary,
-    },
-    retryButton: {
-        marginTop: 12,
-        paddingHorizontal: 20,
-        paddingVertical: 12,
-        borderRadius: 12,
-        backgroundColor: 'rgba(57, 160, 237, 0.1)',
-    },
-    retryButtonText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: COLORS.primary,
-    },
-    guestSection: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginHorizontal: 20,
-        padding: 12,
-        backgroundColor: 'rgba(57, 160, 237, 0.05)',
-        borderRadius: 12,
-        gap: 8,
-    },
-    guestText: {
-        fontSize: 14,
-        color: COLORS.primary,
-        fontWeight: '500',
-    },
+    guestHintText: { flex: 1, ...TYPE.label, color: COLORS.primary },
 });

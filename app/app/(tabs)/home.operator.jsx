@@ -1,10 +1,11 @@
-import { View, Text } from "react-native";
+import { View } from "react-native";
+import { ScreenHeader } from "../../components/ui";
+import { COLORS } from "../../components/theme";
 
 export default function OperatorHome() {
     return (
-        <View style={{ padding: 20 }}>
-            <Text style={{ fontSize: 24 }}>Field Operator Dashboard</Text>
-            <Text>Monitor and validate transport operations.</Text>
+        <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+            <ScreenHeader title="Field operator" subtitle="Monitor and validate transport operations." />
         </View>
     );
 }
