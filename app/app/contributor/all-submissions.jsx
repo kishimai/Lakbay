@@ -117,6 +117,9 @@ export default function AllSubmissions() {
 
         return (
             <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={[item.title, item.subtitle, item.status].filter(Boolean).join(', ')}
+                accessibilityHint="Opens this submission"
                 style={styles.card}
                 onPress={() => router.push({
                     pathname: '/contributor/submission-detail',
@@ -148,7 +151,7 @@ export default function AllSubmissions() {
         <View style={styles.container}>
             {/* Header */}
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                     <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>All Submissions</Text>
@@ -160,6 +163,9 @@ export default function AllSubmissions() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     {TABS.map(tab => (
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`Show ${tab}`}
+                            accessibilityState={{ selected: activeTab === tab }}
                             key={tab}
                             style={[styles.tab, activeTab === tab && styles.activeTab]}
                             onPress={() => setActiveTab(tab)}

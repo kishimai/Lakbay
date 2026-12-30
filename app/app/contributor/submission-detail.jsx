@@ -359,7 +359,7 @@ export default function SubmissionDetail() {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                     <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle} numberOfLines={1}>

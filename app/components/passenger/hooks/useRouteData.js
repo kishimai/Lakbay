@@ -4,7 +4,7 @@ import { getCurrentPositionAsync, requestForegroundPermissionsAsync, watchPositi
 import { supabase } from '../../../lib/supabase';
 import { useFocusEffect } from '@react-navigation/native';
 import NetInfo from '@react-native-community/netinfo';
-import { SCREEN_HEIGHT, DEFAULT_REGION } from '../constants';
+import { SCREEN_HEIGHT, DEFAULT_REGION, ROUTES_PAGE_SIZE, MAX_ROUTES_SHOWN } from '../constants';
 import {
     extractCoordinates,
     normalizeCoordinates,
@@ -85,6 +85,10 @@ export const useRouteData = () => {
     const isMounted = useRef(true);
     const loadingRef = useRef(false);
     const locationSubscription = useRef(null);
+    // Refs, not state: loadRoutes reads these, and if it changed with them the
+    // focus effect below would run again and load everything a second time.
+    const isOfflineRef = useRef(false);
+    const initialRegionSetRef = useRef(false);
 
     // ---------- LOCATION ----------
     useEffect(() => {
@@ -136,7 +140,10 @@ export const useRouteData = () => {
     // ---------- NETWORK ----------
     useEffect(() => {
         const unsubscribe = NetInfo.addEventListener(state => {
-            setIsOffline(!(state.isConnected && state.isInternetReachable));
+            // Both are null until the first check finishes, which is not the same as offline
+            const offline = state.isConnected === false || state.isInternetReachable === false;
+            isOfflineRef.current = offline;
+            setIsOffline(offline);
         });
         return () => unsubscribe();
     }, []);
@@ -161,6 +168,7 @@ export const useRouteData = () => {
 
     // ---------- MAP REGION ----------
     const setInitialMapRegion = useCallback((routes) => {
+        initialRegionSetRef.current = true;
         if (!routes || routes.length === 0) {
             dispatch({ type: 'SET_MAP_REGION', payload: DEFAULT_REGION });
             return;
@@ -174,7 +182,7 @@ export const useRouteData = () => {
 
     // ---------- LOAD POIs ----------
     const loadPOIs = useCallback(async () => {
-        if (isOffline) return;
+        if (isOfflineRef.current) return;
 
         try {
             const { data, error } = await supabase
@@ -216,7 +224,7 @@ export const useRouteData = () => {
         } catch (error) {
             console.warn('Failed to load POIs:', error);
         }
-    }, [isOffline]);
+    }, []);
 
     // ---------- LOAD ROUTES ----------
     const loadRoutes = useCallback(async (showLoading = true) => {
@@ -229,22 +237,28 @@ export const useRouteData = () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) await supabase.auth.signInAnonymously();
 
-            // ✅ route_color is explicitly selected
-            const { data, error } = await supabase
-                .from('routes')
-                .select(`
-                    id, route_code, origin_type, status, geometry, length_meters, region_id,
-                    passenger_usage_score, data_confidence_score, field_verification_score,
-                    driver_adoption_score, credit_status, created_at, route_color
-                `)
-                .is('deleted_at', null)
-                .neq('status', 'deprecated')
-                .order('passenger_usage_score', { ascending: false })
-                .limit(10);
+            // Directions search every route, so read them all, a page at a time
+            const data = [];
+            for (let from = 0; ; from += ROUTES_PAGE_SIZE) {
+                const { data: page, error } = await supabase
+                    .from('routes')
+                    .select(`
+                        id, route_code, origin_type, status, geometry, length_meters, region_id,
+                        passenger_usage_score, data_confidence_score, field_verification_score,
+                        driver_adoption_score, credit_status, created_at, route_color
+                    `)
+                    .is('deleted_at', null)
+                    .neq('status', 'deprecated')
+                    .order('passenger_usage_score', { ascending: false })
+                    .order('id') // keeps pages from overlapping when scores tie
+                    .range(from, from + ROUTES_PAGE_SIZE - 1);
 
-            if (error) throw error;
+                if (error) throw error;
+                data.push(...page);
+                if (page.length < ROUTES_PAGE_SIZE) break;
+            }
 
-            const transformedRoutes = (data || []).map(route => {
+            const transformedRoutes = data.map(route => {
                 const rawCoords = extractCoordinates(route.geometry);
                 const normalizedPoints = normalizeCoordinates(rawCoords);
 
@@ -289,7 +303,7 @@ export const useRouteData = () => {
 
             if (isMounted.current) {
                 dispatch({ type: 'SET_ROUTES', payload: transformedRoutes });
-                if (!state.initialRegionSet) setInitialMapRegion(transformedRoutes);
+                if (!initialRegionSetRef.current) setInitialMapRegion(transformedRoutes.slice(0, MAX_ROUTES_SHOWN));
                 if (showLoading) {
                     Animated.timing(fadeAnim, {
                         toValue: 1,
@@ -311,7 +325,7 @@ export const useRouteData = () => {
                 dispatch({ type: 'SET_REFRESHING', payload: false });
             }
         }
-    }, [loadRegions, setInitialMapRegion, state.initialRegionSet, loadPOIs]);
+    }, [loadRegions, setInitialMapRegion, loadPOIs]);
 
     // ---------- ACTIONS ----------
     const toggleBottomSheet = useCallback(() => {
@@ -357,6 +371,13 @@ export const useRouteData = () => {
         dispatch({ type: 'SET_REFRESHING', payload: true });
         loadRoutes(false);
     }, [loadRoutes]);
+
+    // Catch up after the connection comes back
+    const wasOffline = useRef(false);
+    useEffect(() => {
+        if (wasOffline.current && !isOffline) loadRoutes(false);
+        wasOffline.current = isOffline;
+    }, [isOffline, loadRoutes]);
 
     // ---------- FOCUS EFFECT ----------
     useFocusEffect(

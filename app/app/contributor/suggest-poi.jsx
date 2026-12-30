@@ -133,7 +133,7 @@ export default function SuggestPOI() {
         <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
                         <Feather name="arrow-left" size={24} color={COLORS.text.primary} />
                     </TouchableOpacity>
                     <Text style={styles.title}>Suggest a Point of Interest</Text>
@@ -160,6 +160,8 @@ export default function SuggestPOI() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Region *</Text>
                         <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={selectedRegion ? `Region, ${regions.find(r => r.region_id === selectedRegion)?.name}` : 'Select a region'}
                             style={[styles.pickerButton, errors.region && styles.inputError]}
                             onPress={() => setShowRegionModal(true)}
                         >
@@ -176,6 +178,7 @@ export default function SuggestPOI() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Name *</Text>
                         <TextInput
+                            accessibilityLabel="Name, required"
                             style={[styles.input, errors.name && styles.inputError]}
                             value={form.name}
                             onChangeText={(text) => setForm({ ...form, name: text })}
@@ -189,6 +192,9 @@ export default function SuggestPOI() {
                         <View style={styles.typeContainer}>
                             {POI_TYPES.map((type) => (
                                 <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Type, ${type}`}
+                                    accessibilityState={{ selected: form.type === type }}
                                     key={type}
                                     style={[
                                         styles.typeButton,
@@ -211,6 +217,7 @@ export default function SuggestPOI() {
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Description (optional)</Text>
                         <TextInput
+                            accessibilityLabel="Description, optional"
                             style={[styles.input, styles.textArea]}
                             value={form.description}
                             onChangeText={(text) => setForm({ ...form, description: text })}
@@ -222,6 +229,9 @@ export default function SuggestPOI() {
                     </View>
 
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Submit suggestion"
+                        accessibilityState={{ disabled: loading, busy: loading }}
                         style={[styles.submitButton, loading && styles.submitButtonDisabled]}
                         onPress={handleSubmit}
                         disabled={loading}
@@ -243,7 +253,7 @@ export default function SuggestPOI() {
                         <View style={styles.modalContent}>
                             <View style={styles.modalHeader}>
                                 <Text style={styles.modalTitle}>Select Region</Text>
-                                <TouchableOpacity onPress={() => setShowRegionModal(false)}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowRegionModal(false)}>
                                     <Feather name="x" size={24} color={COLORS.text.primary} />
                                 </TouchableOpacity>
                             </View>
@@ -252,6 +262,9 @@ export default function SuggestPOI() {
                                 keyExtractor={(item) => item.region_id}
                                 renderItem={({ item }) => (
                                     <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel={item.name}
+                                        accessibilityState={{ selected: selectedRegion === item.region_id }}
                                         style={styles.regionItem}
                                         onPress={() => {
                                             setSelectedRegion(item.region_id);
